@@ -1,0 +1,32 @@
+export const AUDIT_MODULES = [
+  'AUTH',
+  'PEOPLE',
+  'ROLES',
+  'ROLES_PERMISSIONS',
+  'INVITATIONS',
+  'SECURITY',
+] as const;
+
+export type AuditModule = (typeof AUDIT_MODULES)[number];
+
+export const AUDIT_ACTIONS = [
+  'CREATE',
+  'UPDATE',
+  'DELETE',
+  'LOGIN',
+  'LOGIN_FAILED',
+  'LOGOUT',
+  'PASSWORD_CHANGE',
+  'PASSWORD_RECOVERY_ATTEMPT',
+  'UNAUTHORIZED_ACCESS',
+  'ROLE_CHANGE',
+  'STATUS_CHANGE',
+  'PROTECTED_ACTION_BLOCKED',
+  'PERMISSION_ASSIGNED',
+  'PERMISSION_REVOKED',
+  'ROLE_PERMISSIONS_UPDATED',
+  'PERMISSION_GRANTED',
+  'TEMPORARY_PERMISSION_GRANTED',
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];

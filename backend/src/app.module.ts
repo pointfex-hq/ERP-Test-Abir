@@ -1,0 +1,27 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { validateEnv } from './config/env.config';
+import { PrismaModule } from './prisma/prisma.module';
+import { AuthorizationModule } from './authorization/authorization.module';
+import { AuditLogsModule } from './audit-logs/audit-logs.module';
+import { PermissionsModule } from './permissions/permissions.module';
+import { AuthModule } from './auth/auth.module';
+import { UsersModule } from './users/users.module';
+import { RolesModule } from './roles/roles.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateEnv,
+    }),
+    PrismaModule,
+    AuthorizationModule,
+    AuditLogsModule,
+    PermissionsModule,
+    AuthModule,
+    UsersModule,
+    RolesModule,
+  ],
+})
+export class AppModule {}
