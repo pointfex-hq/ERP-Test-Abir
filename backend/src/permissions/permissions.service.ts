@@ -13,6 +13,7 @@ import { UserStatus } from '../common/enums/user-status.enum';
 import { UpdateRolePermissionsDto } from './dto/update-role-permissions.dto';
 import { BulkUpdatePermissionMatrixDto } from './dto/bulk-update-permission-matrix.dto';
 import { GrantIndividualPermissionDto } from './dto/grant-individual-permission.dto';
+import { BulkGrantIndividualPermissionsDto } from './dto/bulk-grant-individual-permissions.dto';
 
 export interface RoleSummaryRef {
   id: number;
@@ -82,9 +83,14 @@ export class PermissionsService {
 
   async getModules() {
     const modules = await this.prisma.module.findMany({
+      where: {
+        permissions: {
+          some: { isActive: true },
+        },
+      },
       orderBy: { id: 'asc' },
       include: {
-        _count: { select: { permissions: true } },
+        _count: { select: { permissions: { where: { isActive: true } } } },
       },
     });
 
@@ -101,6 +107,11 @@ export class PermissionsService {
   async getPermissionsGroupedByModule() {
     const now = new Date();
     const modules = await this.prisma.module.findMany({
+      where: {
+        permissions: {
+          some: { isActive: true },
+        },
+      },
       orderBy: { id: 'asc' },
       include: {
         permissions: {
@@ -1032,6 +1043,158 @@ export class PermissionsService {
       reason: saved.reason,
       isExpired: false,
     };
+  }
+
+  async bulkGrantIndividualPermissions(
+    dto: BulkGrantIndividualPermissionsDto,
+    actor: AuthenticatedUser,
+    ctx?: RequestContext,
+  ): Promise<{ grantedCount: number; skippedActiveCount: number }> {
+    await this.assertProtectedCeoActor(
+      actor,
+      `bulk grant individual permissions to user #${dto.userId}`,
+      ctx,
+    );
+
+    if (dto.userId === actor.id) {
+      await this.auditLogsService.record({
+        userId: actor.id,
+        userName: actor.fullName,
+        userEmail: actor.email,
+        userRole: actor.roleName,
+        module: 'SECURITY',
+        action: 'PROTECTED_ACTION_BLOCKED',
+        entityType: 'User',
+        entityId: actor.id,
+        description: `Blocked self-permission bulk grant attempt by ${actor.email}`,
+        ipAddress: ctx?.ipAddress,
+        userAgent: ctx?.userAgent,
+      });
+      throw new ForbiddenException(
+        'Users cannot grant individual permissions to themselves',
+      );
+    }
+
+    const targetUser = await this.prisma.user.findUnique({
+      where: { id: BigInt(dto.userId) },
+      include: { role: true },
+    });
+
+    if (!targetUser) {
+      throw new NotFoundException(`User with ID ${dto.userId} not found`);
+    }
+
+    if (targetUser.isProtected) {
+      throw new ForbiddenException(
+        'Individual grants cannot be applied to the protected CEO account',
+      );
+    }
+
+    if (targetUser.status !== UserStatus.ACTIVE) {
+      throw new BadRequestException(
+        `Cannot grant permissions to an account with status ${targetUser.status}`,
+      );
+    }
+
+    const perms = await this.prisma.permission.findMany({
+      where: {
+        id: { in: dto.permissionIds.map((id) => BigInt(id)) },
+        isActive: true,
+      },
+    });
+
+    if (perms.length !== dto.permissionIds.length) {
+      throw new BadRequestException(
+        'One or more specified permissions do not exist or are inactive',
+      );
+    }
+
+    const now = new Date();
+    let expiresAtDate: Date | null = null;
+    if (dto.expiresAt) {
+      expiresAtDate = new Date(dto.expiresAt);
+      if (Number.isNaN(expiresAtDate.getTime()) || expiresAtDate <= now) {
+        throw new BadRequestException(
+          'Expiration date and time must be in the future',
+        );
+      }
+    }
+
+    const existingGrants = await this.prisma.userPermission.findMany({
+      where: {
+        userId: targetUser.id,
+        permissionId: { in: perms.map((p) => p.id) },
+      },
+    });
+    const existingMap = new Map(
+      existingGrants.map((g) => [g.permissionId.toString(), g]),
+    );
+
+    const toGrant = perms.filter((p) => {
+      const ex = existingMap.get(p.id.toString());
+      return !ex || (ex.expiresAt !== null && ex.expiresAt <= now);
+    });
+
+    const skippedActiveCount = perms.length - toGrant.length;
+    if (toGrant.length === 0) {
+      return { grantedCount: 0, skippedActiveCount };
+    }
+
+    const isTemporary = expiresAtDate !== null;
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const perm of toGrant) {
+        const ex = existingMap.get(perm.id.toString());
+        const grant = ex
+          ? await tx.userPermission.update({
+              where: { id: ex.id },
+              data: {
+                grantedBy: BigInt(actor.id),
+                grantedAt: now,
+                expiresAt: expiresAtDate,
+                reason: dto.reason,
+              },
+            })
+          : await tx.userPermission.create({
+              data: {
+                userId: targetUser.id,
+                permissionId: perm.id,
+                grantedBy: BigInt(actor.id),
+                grantedAt: now,
+                expiresAt: expiresAtDate,
+                reason: dto.reason,
+              },
+            });
+
+        await tx.auditLog.create({
+          data: {
+            userId: BigInt(actor.id),
+            userName: actor.fullName,
+            userEmail: actor.email,
+            userRole: actor.roleName,
+            module: 'ROLES_PERMISSIONS',
+            action: isTemporary
+              ? 'TEMPORARY_PERMISSION_GRANTED'
+              : 'PERMISSION_GRANTED',
+            entityType: 'UserPermission',
+            entityId: String(grant.id),
+            description: `Granted ${isTemporary ? 'temporary' : 'permanent'} permission "${perm.slug}" to ${targetUser.fullName} (${targetUser.email})`,
+            newValues: {
+              targetUserId: Number(targetUser.id),
+              targetUserEmail: targetUser.email,
+              targetUserRole: targetUser.role.name,
+              permissionSlug: perm.slug,
+              expiresAt: expiresAtDate?.toISOString() ?? null,
+              reason: dto.reason,
+            },
+            ipAddress: ctx?.ipAddress ?? null,
+            userAgent: ctx?.userAgent ?? null,
+          },
+        });
+      }
+    });
+
+    return { grantedCount: toGrant.length, skippedActiveCount };
   }
 
   async revokeIndividualPermission(

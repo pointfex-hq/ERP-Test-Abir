@@ -25,6 +25,7 @@ import { extractRequestContext } from '../common/utils/request-context.util';
 import { UpdateRolePermissionsDto } from './dto/update-role-permissions.dto';
 import { BulkUpdatePermissionMatrixDto } from './dto/bulk-update-permission-matrix.dto';
 import { GrantIndividualPermissionDto } from './dto/grant-individual-permission.dto';
+import { BulkGrantIndividualPermissionsDto } from './dto/bulk-grant-individual-permissions.dto';
 import { SearchAssignableUsersDto } from './dto/search-assignable-users.dto';
 
 @Controller()
@@ -72,6 +73,20 @@ export class PermissionsController {
     @Req() req: Request,
   ) {
     return this.permissionsService.bulkUpdateMatrix(
+      dto,
+      actor,
+      extractRequestContext(req),
+    );
+  }
+
+  @Post('permissions/individual-grants/bulk')
+  @RequirePermissions(PERMISSIONS.PERMISSIONS_MANAGE_INDIVIDUAL_ASSIGNMENTS)
+  bulkGrantIndividualPermissions(
+    @Body() dto: BulkGrantIndividualPermissionsDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.permissionsService.bulkGrantIndividualPermissions(
       dto,
       actor,
       extractRequestContext(req),

@@ -188,4 +188,17 @@ describe('PermissionsService', () => {
       ),
     ).rejects.toThrow(BadRequestException);
   });
+
+  it('blocks self-grant in bulkGrantIndividualPermissions', async () => {
+    await expect(
+      service.bulkGrantIndividualPermissions(
+        {
+          userId: 1,
+          permissionIds: [1, 2],
+          reason: 'Bulk self grant test',
+        },
+        ceoActor,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
 });

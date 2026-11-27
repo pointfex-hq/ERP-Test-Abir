@@ -5,6 +5,7 @@ export const AUDIT_MODULES = [
   'ROLES_PERMISSIONS',
   'INVITATIONS',
   'SECURITY',
+  'TEAMS',
 ] as const;
 
 export type AuditModule = (typeof AUDIT_MODULES)[number];
@@ -27,6 +28,11 @@ export const AUDIT_ACTIONS = [
   'ROLE_PERMISSIONS_UPDATED',
   'PERMISSION_GRANTED',
   'TEMPORARY_PERMISSION_GRANTED',
+  'PM_CHANGED',
+  'MEMBER_ADDED',
+  'MEMBER_REMOVED',
+  'DISSOLVED',
+  'UNDISSOLVED',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

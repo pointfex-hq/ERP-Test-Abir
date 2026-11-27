@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { PasswordRecoveryDto } from './dto/password-recovery.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { UserResponseDto } from '../users/dto/user-response.dto';
 import { TokenRevocationService } from './token-revocation.service';
@@ -193,6 +194,73 @@ export class AuthService {
     );
 
     return UserResponseDto.fromEntity(user, permissions);
+  }
+
+  async updateOwnProfile(
+    actor: AuthenticatedUser,
+    dto: UpdateProfileDto,
+    ctx?: RequestContext,
+  ): Promise<UserResponseDto> {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: BigInt(actor.id) },
+      include: { role: true },
+    });
+
+    if (!existing) {
+      throw new UnauthorizedException('Account no longer exists');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: existing.id },
+      data: {
+        ...(dto.fullName !== undefined ? { fullName: dto.fullName } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+        ...(dto.profilePicture !== undefined
+          ? { profilePicture: dto.profilePicture }
+          : {}),
+      },
+      include: { role: true },
+    });
+
+    const oldValues: Record<string, unknown> = {};
+    const newValues: Record<string, unknown> = {};
+
+    if (existing.fullName !== updated.fullName) {
+      oldValues.fullName = existing.fullName;
+      newValues.fullName = updated.fullName;
+    }
+    if ((existing.phone ?? null) !== (updated.phone ?? null)) {
+      oldValues.phone = existing.phone ?? null;
+      newValues.phone = updated.phone ?? null;
+    }
+    if ((existing.profilePicture ?? null) !== (updated.profilePicture ?? null)) {
+      oldValues.profilePicture = existing.profilePicture ?? null;
+      newValues.profilePicture = updated.profilePicture ?? null;
+    }
+
+    if (Object.keys(newValues).length > 0) {
+      await this.auditLogsService.record({
+        userId: actor.id,
+        userName: updated.fullName,
+        userEmail: updated.email,
+        userRole: updated.role.name,
+        module: 'PEOPLE',
+        action: 'UPDATE',
+        entityType: 'User',
+        entityId: updated.id,
+        description: `${updated.fullName} updated their personal profile`,
+        oldValues,
+        newValues,
+        ipAddress: ctx?.ipAddress,
+        userAgent: ctx?.userAgent,
+      });
+    }
+
+    const permissions = await this.authorizationService.getEffectivePermissions(
+      updated.id,
+    );
+
+    return UserResponseDto.fromEntity(updated, permissions);
   }
 
   async changePassword(

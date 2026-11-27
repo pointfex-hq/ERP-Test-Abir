@@ -18,6 +18,13 @@ import { AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { RequestContext } from '../common/utils/request-context.util';
 
+export interface UserStats {
+  totalUsers: number;
+  activeUsers: number;
+  inactiveUsers: number;
+  suspendedUsers: number;
+}
+
 export interface PaginatedUsersResponse {
   data: UserResponseDto[];
   meta: {
@@ -26,6 +33,7 @@ export interface PaginatedUsersResponse {
     limit: number;
     totalPages: number;
   };
+  stats: UserStats;
 }
 
 @Injectable()
@@ -153,7 +161,14 @@ export class UsersService {
       where.status = query.status;
     }
 
-    const [users, total] = await this.prisma.$transaction([
+    const [
+      users,
+      total,
+      totalUsers,
+      activeUsers,
+      inactiveUsers,
+      suspendedUsers,
+    ] = await this.prisma.$transaction([
       this.prisma.user.findMany({
         where,
         include: { role: true },
@@ -162,6 +177,10 @@ export class UsersService {
         take: limit,
       }),
       this.prisma.user.count({ where }),
+      this.prisma.user.count(),
+      this.prisma.user.count({ where: { status: UserStatus.ACTIVE } }),
+      this.prisma.user.count({ where: { status: UserStatus.INACTIVE } }),
+      this.prisma.user.count({ where: { status: UserStatus.SUSPENDED } }),
     ]);
 
     return {
@@ -171,6 +190,12 @@ export class UsersService {
         page,
         limit,
         totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+      stats: {
+        totalUsers,
+        activeUsers,
+        inactiveUsers,
+        suspendedUsers,
       },
     };
   }

@@ -12,7 +12,8 @@ import {
   RotateCcw,
   Save,
   ShieldAlert,
-  ShieldCheck,
+  ShieldPlus,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -32,6 +33,7 @@ import { hasAnyPermission, hasPermission } from '../utils/permissions';
 import { RolesSection } from '../components/roles/RolesSection';
 import { RoleMultiSelect } from '../components/permissions/RoleMultiSelect';
 import { GrantIndividualPermissionModal } from '../components/permissions/GrantIndividualPermissionModal';
+import { GrantModuleIndividualModal } from '../components/permissions/GrantModuleIndividualModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 
@@ -86,13 +88,16 @@ export const RolesPermissionsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
-  // Expandable module cards
+  // Module cards closed by default
   const [expandedModules, setExpandedModules] = useState<
     Record<number, boolean>
   >({});
   const [showExpiredMap, setShowExpiredMap] = useState<Record<number, boolean>>(
     {},
   );
+  const [quickRolePickerModuleId, setQuickRolePickerModuleId] = useState<
+    number | null
+  >(null);
 
   // Staged role-permission edits: permissionId -> roleIds[]
   const [draftRoleMap, setDraftRoleMap] = useState<Record<number, number[]>>(
@@ -101,9 +106,11 @@ export const RolesPermissionsPage: React.FC = () => {
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [savingMatrix, setSavingMatrix] = useState(false);
 
-  // Individual grant modal & revoke dialog
+  // Individual grant modals & revoke dialog
   const [grantModalPerm, setGrantModalPerm] =
     useState<PermissionMatrixItem | null>(null);
+  const [grantModuleModal, setGrantModuleModal] =
+    useState<ModuleWithPermissions | null>(null);
   const [revokingGrant, setRevokingGrant] = useState<{
     grant: IndividualGrantItem;
     permissionName: string;
@@ -119,17 +126,12 @@ export const RolesPermissionsPage: React.FC = () => {
 
   const syncDraftFromModules = useCallback((mods: ModuleWithPermissions[]) => {
     const nextDraft: Record<number, number[]> = {};
-    const nextExpanded: Record<number, boolean> = {};
     for (const mod of mods) {
-      nextExpanded[mod.id] = true;
       for (const perm of mod.permissions) {
         nextDraft[perm.id] = perm.roles.map((r) => r.id);
       }
     }
     setDraftRoleMap(nextDraft);
-    setExpandedModules((prev) =>
-      Object.keys(prev).length === 0 ? nextExpanded : prev,
-    );
   }, []);
 
   const fetchAll = useCallback(async () => {
@@ -195,6 +197,30 @@ export const RolesPermissionsPage: React.FC = () => {
     syncDraftFromModules(modules);
   };
 
+  const assignFullModuleToRole = (
+    mod: ModuleWithPermissions,
+    role: Role,
+    mode: 'add' | 'remove',
+  ) => {
+    if (role.isProtected && mode === 'remove') return;
+    setDraftRoleMap((prev) => {
+      const next = { ...prev };
+      for (const perm of mod.permissions) {
+        const current = next[perm.id] ?? perm.roles.map((r) => r.id);
+        if (mode === 'add') {
+          if (!current.includes(role.id)) {
+            next[perm.id] = [...current, role.id];
+          }
+        } else {
+          next[perm.id] = current.filter((id) => id !== role.id);
+        }
+      }
+      return next;
+    });
+    setQuickRolePickerModuleId(null);
+    setExpandedModules((prev) => ({ ...prev, [mod.id]: true }));
+  };
+
   const handleCommitMatrix = async () => {
     if (!hasUnsavedChanges) return;
     setSavingMatrix(true);
@@ -209,7 +235,7 @@ export const RolesPermissionsPage: React.FC = () => {
       syncDraftFromModules(res.modules);
       setConfirmSaveOpen(false);
       setSuccessBanner(
-        `Saved role permission updates across ${res.updatedCount} permission(s).`,
+        `Saved permission updates for ${res.updatedCount} permission(s).`,
       );
       await refreshProfile();
     } catch (err) {
@@ -239,17 +265,17 @@ export const RolesPermissionsPage: React.FC = () => {
 
   if (!canAccessPage) {
     return (
-      <div className="rounded-3xl border border-gray-200/80 bg-white p-8 shadow-sm dark:border-[#242934] dark:bg-[#13161C] sm:p-10">
+      <div className="rounded-3xl border border-gray-200/80 bg-white p-8 shadow-sm dark:border-[#242934] dark:bg-[#13161C]">
         <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
-            <ShieldAlert className="h-6 w-6" />
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
+            <ShieldAlert className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">
+            <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">
               Access Restricted
             </h2>
-            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-              You do not have permission to view Roles &amp; Permissions management.
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              You do not have permission to view Roles &amp; Permissions.
             </p>
           </div>
         </div>
@@ -258,28 +284,7 @@ export const RolesPermissionsPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Page Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
-            Roles &amp; Permissions
-          </h2>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Centralized Hybrid RBAC combining designation-level permissions and direct temporary or permanent individual grants.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void fetchAll()}
-          className="inline-flex items-center gap-2 self-start rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 dark:border-[#242934] dark:bg-[#13161C] dark:text-gray-200 dark:hover:bg-[#1A1E26]"
-        >
-          <RefreshCw className="h-4 w-4" />
-          <span>Refresh</span>
-        </button>
-      </div>
-
+    <div className="space-y-6">
       {/* Feedback & Errors */}
       {successBanner && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
@@ -305,16 +310,6 @@ export const RolesPermissionsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Protected CEO System-Level Authority Banner */}
-      {currentUser?.isProtected && (
-        <div className="flex items-center gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span>
-            <strong>System-Level CEO Authority:</strong> Your protected CEO account retains permanent access to Role &amp; Permission administration independent of configurable designation assignments.
-          </span>
-        </div>
-      )}
-
       {/* Section 1: Role Management */}
       {canViewRoles && (
         <RolesSection
@@ -332,119 +327,191 @@ export const RolesPermissionsPage: React.FC = () => {
       {/* Section 2: Module Permissions */}
       {canViewPermissions && (
         <section className="space-y-4">
-          <div className="flex flex-col gap-3 rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm dark:border-[#242934] dark:bg-[#13161C] sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">
-                Module Permissions (Hybrid RBAC)
-              </h3>
-              <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-                Access is granted when a user&apos;s designation is allowed OR they hold an active individual grant.
-              </p>
-            </div>
+          <div className="flex flex-col gap-3 rounded-2xl border border-gray-200/80 bg-white p-4 shadow-sm dark:border-[#242934] dark:bg-[#13161C] sm:flex-row sm:items-center sm:justify-between">
+            <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">
+              Module Permissions
+            </h3>
 
-            {canManageRolePerms && (
-              <div className="flex flex-wrap items-center gap-2">
-                {hasUnsavedChanges && (
-                  <button
-                    type="button"
-                    onClick={handleCancelUnsaved}
-                    disabled={savingMatrix}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-[#242934] dark:text-gray-200 dark:hover:bg-[#1A1E26]"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>Cancel</span>
-                  </button>
-                )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void fetchAll()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-[#242934] dark:text-gray-200 dark:hover:bg-[#1A1E26]"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Refresh</span>
+              </button>
+
+              {canManageRolePerms && hasUnsavedChanges && (
+                <button
+                  type="button"
+                  onClick={handleCancelUnsaved}
+                  disabled={savingMatrix}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-[#242934] dark:text-gray-200 dark:hover:bg-[#1A1E26]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Cancel</span>
+                </button>
+              )}
+
+              {canManageRolePerms && (
                 <button
                   type="button"
                   disabled={!hasUnsavedChanges || savingMatrix}
                   onClick={() => setConfirmSaveOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#111317] px-4 py-2 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-45 dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#111317] px-4 py-2 text-xs font-semibold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-45 dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
                 >
-                  <Save className="h-4 w-4" />
+                  <Save className="h-3.5 w-3.5" />
                   <span>
                     Save Changes
                     {hasUnsavedChanges ? ` (${dirtyAssignments.length})` : ''}
                   </span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           {hasUnsavedChanges && (
-            <div className="flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
-              <span>
-                You have {dirtyAssignments.length} unsaved role-permission{' '}
-                {dirtyAssignments.length === 1 ? 'change' : 'changes'}. Click{' '}
-                <strong>Save Changes</strong> to apply atomically.
-              </span>
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+              {dirtyAssignments.length} unsaved change(s). Click{' '}
+              <strong>Save Changes</strong> to apply.
             </div>
           )}
 
           {modulesLoading ? (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {[1, 2, 3].map((n) => (
                 <div
                   key={n}
-                  className="h-44 animate-pulse rounded-2xl border border-gray-200/80 bg-white dark:border-[#242934] dark:bg-[#13161C]"
+                  className="h-16 animate-pulse rounded-2xl border border-gray-200/80 bg-white dark:border-[#242934] dark:bg-[#13161C]"
                 />
               ))}
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {modules.map((mod) => {
-                const isExpanded = expandedModules[mod.id] ?? true;
+                const isExpanded = expandedModules[mod.id] ?? false;
                 const nonProtectedAssignments = mod.permissions.filter(
                   (p) =>
                     (draftRoleMap[p.id] ?? p.roles.map((r) => r.id)).length >
-                      0 ||
-                    p.individualGrants.some((g) => !g.isExpired),
+                      0 || p.individualGrants.some((g) => !g.isExpired),
                 ).length;
+
+                const nonProtectedRoles = roles.filter((r) => !r.isProtected);
+                const pickerOpen = quickRolePickerModuleId === mod.id;
 
                 return (
                   <div
                     key={mod.id}
                     className="overflow-visible rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-[#242934] dark:bg-[#13161C]"
                   >
-                    {/* Collapsible Header */}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedModules((prev) => ({
-                          ...prev,
-                          [mod.id]: !isExpanded,
-                        }))
-                      }
-                      className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition hover:bg-gray-50/70 dark:hover:bg-[#1A1E26]/60"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700 dark:bg-[#1A1E26] dark:text-amber-400">
+                    {/* Collapsible Module Header + 1-Click Full Access Controls */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedModules((prev) => ({
+                            ...prev,
+                            [mod.id]: !isExpanded,
+                          }))
+                        }
+                        className="flex flex-1 items-center gap-3 text-left"
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700 dark:bg-[#1A1E26] dark:text-amber-400">
                           <Layers className="h-4 w-4" />
                         </div>
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-                              {mod.name} Module
-                            </h4>
-                            <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-[#1A1E26] dark:text-gray-300">
-                              {nonProtectedAssignments} / {mod.permissions.length}{' '}
-                              configured
-                            </span>
-                          </div>
-                          {mod.description && (
-                            <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                              {mod.description}
-                            </p>
-                          )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                            {mod.name}
+                          </h4>
+                          <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-[#1A1E26] dark:text-gray-300">
+                            {nonProtectedAssignments} / {mod.permissions.length}
+                          </span>
                         </div>
-                      </div>
+                        {isExpanded ? (
+                          <ChevronDown className="ml-1 h-4 w-4 text-gray-400" />
+                        ) : (
+                          <ChevronRight className="ml-1 h-4 w-4 text-gray-400" />
+                        )}
+                      </button>
 
-                      {isExpanded ? (
-                        <ChevronDown className="h-5 w-5 shrink-0 text-gray-400" />
-                      ) : (
-                        <ChevronRight className="h-5 w-5 shrink-0 text-gray-400" />
-                      )}
-                    </button>
+                      {/* 1-Click Full Module Assignment Actions */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canManageRolePerms && nonProtectedRoles.length > 0 && (
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setQuickRolePickerModuleId(
+                                  pickerOpen ? null : mod.id,
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-100 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:hover:bg-[#222733]"
+                            >
+                              <ShieldPlus className="h-3.5 w-3.5" />
+                              <span>Assign All → Role</span>
+                            </button>
+
+                            {pickerOpen && (
+                              <div className="absolute right-0 z-30 mt-2 w-60 overflow-hidden rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-[#242934] dark:bg-[#13161C]">
+                                <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                                  Grant all {mod.permissions.length} permissions
+                                </p>
+                                <div className="max-h-52 overflow-y-auto">
+                                  {nonProtectedRoles.map((role) => {
+                                    const allAssigned = mod.permissions.every(
+                                      (perm) =>
+                                        (
+                                          draftRoleMap[perm.id] ??
+                                          perm.roles.map((r) => r.id)
+                                        ).includes(role.id),
+                                    );
+                                    return (
+                                      <button
+                                        key={role.id}
+                                        type="button"
+                                        onClick={() =>
+                                          assignFullModuleToRole(
+                                            mod,
+                                            role,
+                                            allAssigned ? 'remove' : 'add',
+                                          )
+                                        }
+                                        className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs hover:bg-gray-100 dark:hover:bg-[#1A1E26]"
+                                      >
+                                        <span className="font-medium text-gray-800 dark:text-gray-200">
+                                          {role.name}
+                                        </span>
+                                        <span
+                                          className={`text-[11px] font-semibold ${
+                                            allAssigned
+                                              ? 'text-rose-600 dark:text-rose-400'
+                                              : 'text-emerald-600 dark:text-emerald-400'
+                                          }`}
+                                        >
+                                          {allAssigned ? 'Revoke all' : 'Grant all'}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {canManageIndividualPerms && (
+                          <button
+                            type="button"
+                            onClick={() => setGrantModuleModal(mod)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-100 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:hover:bg-[#222733]"
+                          >
+                            <UserPlus className="h-3.5 w-3.5" />
+                            <span>Grant All → Individual</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
                     {isExpanded && (
                       <div className="border-t border-gray-100 dark:border-[#242934]">
@@ -453,7 +520,7 @@ export const RolesPermissionsPage: React.FC = () => {
                           <div className="col-span-4">Permission</div>
                           <div className="col-span-4">Allowed Designations</div>
                           <div className="col-span-4">
-                            Additional Individual Users
+                            Additional Individuals
                           </div>
                         </div>
 
@@ -479,13 +546,12 @@ export const RolesPermissionsPage: React.FC = () => {
                             return (
                               <div
                                 key={perm.id}
-                                className={`grid gap-4 px-5 py-4 lg:grid-cols-12 lg:items-start ${
+                                className={`grid gap-4 px-5 py-3.5 lg:grid-cols-12 lg:items-start ${
                                   isDirty
                                     ? 'bg-amber-50/40 dark:bg-amber-500/5'
                                     : ''
                                 }`}
                               >
-                                {/* Col 1: Permission Metadata */}
                                 <div className="lg:col-span-4">
                                   <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">
@@ -501,15 +567,14 @@ export const RolesPermissionsPage: React.FC = () => {
                                     )}
                                   </div>
                                   {perm.description && (
-                                    <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                                    <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                                       {perm.description}
                                     </p>
                                   )}
                                 </div>
 
-                                {/* Col 2: Allowed Designations */}
                                 <div className="lg:col-span-4">
-                                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 lg:hidden">
+                                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400 lg:hidden">
                                     Allowed Designations
                                   </p>
                                   <RoleMultiSelect
@@ -525,12 +590,11 @@ export const RolesPermissionsPage: React.FC = () => {
                                   />
                                 </div>
 
-                                {/* Col 3: Additional Individual Users */}
                                 <div className="lg:col-span-4">
-                                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 lg:hidden">
-                                    Additional Individual Users
+                                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400 lg:hidden">
+                                    Additional Individuals
                                   </p>
-                                  <div className="space-y-2">
+                                  <div className="space-y-1.5">
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       {activeGrants.length === 0 ? (
                                         <span className="text-xs text-gray-400 dark:text-gray-500">
@@ -540,11 +604,7 @@ export const RolesPermissionsPage: React.FC = () => {
                                         activeGrants.map((grant) => (
                                           <div
                                             key={grant.id}
-                                            title={`Reason: ${grant.reason}${
-                                              grant.granter
-                                                ? ` | Granted by ${grant.granter.fullName}`
-                                                : ''
-                                            }`}
+                                            title={`Reason: ${grant.reason}`}
                                             className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/80 px-2.5 py-1 text-xs dark:border-sky-500/30 dark:bg-sky-500/15"
                                           >
                                             <div className="min-w-0">
@@ -559,7 +619,6 @@ export const RolesPermissionsPage: React.FC = () => {
                                                   <>
                                                     <Clock className="h-2.5 w-2.5" />
                                                     <span>
-                                                      Expires{' '}
                                                       {formatShortDhaka(
                                                         grant.expiresAt,
                                                       )}
@@ -584,7 +643,7 @@ export const RolesPermissionsPage: React.FC = () => {
                                                     permissionName: perm.name,
                                                   });
                                                 }}
-                                                title="Revoke individual access"
+                                                title="Revoke"
                                                 className="ml-0.5 rounded p-0.5 text-sky-700 hover:bg-sky-200/70 hover:text-rose-600 dark:text-sky-300 dark:hover:bg-white/10 dark:hover:text-rose-300"
                                               >
                                                 <X className="h-3.5 w-3.5" />
@@ -621,28 +680,17 @@ export const RolesPermissionsPage: React.FC = () => {
                                           className="text-[11px] font-medium text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                                         >
                                           {showExpired ? 'Hide' : 'Show'}{' '}
-                                          {expiredGrants.length} expired{' '}
-                                          {expiredGrants.length === 1
-                                            ? 'grant'
-                                            : 'grants'}
+                                          {expiredGrants.length} expired
                                         </button>
 
                                         {showExpired && (
-                                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                          <div className="mt-1 flex flex-wrap gap-1">
                                             {expiredGrants.map((grant) => (
                                               <span
                                                 key={grant.id}
-                                                className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-400"
+                                                className="rounded-lg border border-gray-200 bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-400"
                                               >
-                                                <span>
-                                                  {grant.user.email} (Expired{' '}
-                                                  {grant.expiresAt
-                                                    ? formatShortDhaka(
-                                                        grant.expiresAt,
-                                                      )
-                                                    : ''}
-                                                  )
-                                                </span>
+                                                {grant.user.email}
                                               </span>
                                             ))}
                                           </div>
@@ -670,14 +718,12 @@ export const RolesPermissionsPage: React.FC = () => {
         isOpen={confirmSaveOpen}
         onClose={() => setConfirmSaveOpen(false)}
         title="Confirm Permission Changes"
-        subtitle="Review the designation access changes before saving."
         maxWidthClass="max-w-md"
       >
         <div className="space-y-3 text-sm text-gray-600 dark:text-gray-300">
           <p>
-            You are about to update designation assignments for{' '}
-            <strong>{dirtyAssignments.length}</strong> permission(s). Changes take
-            effect immediately across active sessions.
+            Apply updates to <strong>{dirtyAssignments.length}</strong>{' '}
+            permission(s)?
           </p>
           <ul className="max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-gray-100 bg-gray-50 p-3 text-xs dark:border-[#242934] dark:bg-[#1A1E26]">
             {dirtyAssignments.map(({ permission, nextRoleIds }) => {
@@ -715,7 +761,7 @@ export const RolesPermissionsPage: React.FC = () => {
         </div>
       </Modal>
 
-      {/* Grant Individual Permission Modal */}
+      {/* Grant Single Individual Permission Modal */}
       <GrantIndividualPermissionModal
         permission={grantModalPerm}
         onClose={() => setGrantModalPerm(null)}
@@ -728,13 +774,28 @@ export const RolesPermissionsPage: React.FC = () => {
         }}
       />
 
+      {/* Grant Full Module to Individual Modal */}
+      <GrantModuleIndividualModal
+        module={grantModuleModal}
+        onClose={() => setGrantModuleModal(null)}
+        onGranted={({ moduleName, userName, grantedCount, skippedActiveCount }) => {
+          setSuccessBanner(
+            `Granted ${grantedCount} ${moduleName} permission(s) to ${userName}${
+              skippedActiveCount > 0 ? ` (${skippedActiveCount} already active)` : ''
+            }.`,
+          );
+          void fetchAll();
+          void refreshProfile();
+        }}
+      />
+
       {/* Revoke Individual Permission Confirm */}
       <ConfirmDialog
         isOpen={Boolean(revokingGrant)}
         onClose={() => setRevokingGrant(null)}
         onConfirm={() => void handleRevokeGrant()}
         title="Revoke Individual Permission"
-        message={`Revoke "${revokingGrant?.permissionName || 'this permission'}" from ${revokingGrant?.grant.user.fullName} (${revokingGrant?.grant.user.email})? Their additional access will stop immediately.`}
+        message={`Revoke "${revokingGrant?.permissionName || 'this permission'}" from ${revokingGrant?.grant.user.fullName}?`}
         confirmLabel="Revoke Access"
         isLoading={revokeLoading}
         error={revokeError}

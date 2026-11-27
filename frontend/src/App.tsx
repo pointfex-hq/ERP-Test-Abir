@@ -7,7 +7,12 @@ import { LoginPage } from './pages/LoginPage';
 import { PeoplePage } from './pages/PeoplePage';
 import { RolesPermissionsPage } from './pages/RolesPermissionsPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
+import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { TeamsPage } from './pages/TeamsPage';
+import { TeamDetailsPage } from './pages/TeamDetailsPage';
+import { PERMISSIONS } from './types';
+import { hasAnyPermission, hasPermission } from './utils/permissions';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -20,7 +25,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
         <div className="flex flex-col items-center gap-3">
           <div className="h-9 w-9 animate-spin rounded-full border-4 border-gray-200 border-t-[#111317] dark:border-[#242934] dark:border-t-amber-400" />
           <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
-            Loading Pointfex ERP...
+            Loading...
           </p>
         </div>
       </div>
@@ -32,6 +37,28 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   }
 
   return <>{children}</>;
+};
+
+const DefaultLandingRedirect: React.FC = () => {
+  const { user } = useAuth();
+  if (hasPermission(user, PERMISSIONS.PEOPLE_VIEW)) {
+    return <Navigate to="/people" replace />;
+  }
+  if (
+    hasAnyPermission(user, [
+      PERMISSIONS.ROLES_VIEW,
+      PERMISSIONS.PERMISSIONS_VIEW,
+    ])
+  ) {
+    return <Navigate to="/roles-permissions" replace />;
+  }
+  if (hasPermission(user, PERMISSIONS.AUDIT_LOGS_VIEW)) {
+    return <Navigate to="/audit-logs" replace />;
+  }
+  if (hasPermission(user, PERMISSIONS.TEAMS_VIEW)) {
+    return <Navigate to="/teams" replace />;
+  }
+  return <Navigate to="/settings" replace />;
 };
 
 export const App: React.FC = () => {
@@ -50,37 +77,31 @@ export const App: React.FC = () => {
                 </ProtectedRoute>
               }
             >
-              <Route index element={<Navigate to="/people" replace />} />
+              <Route index element={<DefaultLandingRedirect />} />
               <Route path="people" element={<PeoplePage />} />
               <Route
                 path="roles-permissions"
                 element={<RolesPermissionsPage />}
               />
               <Route path="audit-logs" element={<AuditLogsPage />} />
+              <Route path="settings" element={<ProfileSettingsPage />} />
               <Route
                 path="overview"
                 element={
                   <PlaceholderPage
-                    title="Company Overview"
-                    description="Executive overview and cross-module ERP highlights will be introduced once operational modules are active."
+                    title="Overview"
+                    description="Company overview metrics will be added in a future phase."
                   />
                 }
               />
-              <Route
-                path="teams"
-                element={
-                  <PlaceholderPage
-                    title="Teams"
-                    description="Departmental groups, engineering squads, and reporting structures will be implemented in an upcoming phase."
-                  />
-                }
-              />
+              <Route path="teams" element={<TeamsPage />} />
+              <Route path="teams/:id" element={<TeamDetailsPage />} />
               <Route
                 path="projects"
                 element={
                   <PlaceholderPage
                     title="Projects"
-                    description="Software project tracking, milestones, and team allocations will be built in a future ERP phase."
+                    description="Project management will be added in a future phase."
                   />
                 }
               />
@@ -89,7 +110,7 @@ export const App: React.FC = () => {
                 element={
                   <PlaceholderPage
                     title="Tasks"
-                    description="Task boards, sprint assignments, and delivery tracking will be added after Teams and Projects."
+                    description="Task management will be added in a future phase."
                   />
                 }
               />
@@ -97,8 +118,8 @@ export const App: React.FC = () => {
                 path="finance"
                 element={
                   <PlaceholderPage
-                    title="Finance & Virtual Currency"
-                    description="Company budgets, payroll incentives, and virtual currency ledgers will be introduced in a subsequent phase."
+                    title="Finance"
+                    description="Finance and virtual currency will be added in a future phase."
                   />
                 }
               />
@@ -106,23 +127,14 @@ export const App: React.FC = () => {
                 path="reports"
                 element={
                   <PlaceholderPage
-                    title="Reports & Analytics"
-                    description="Performance evaluations, incentive analytics, and organizational reports will be implemented later."
-                  />
-                }
-              />
-              <Route
-                path="settings"
-                element={
-                  <PlaceholderPage
-                    title="System Settings"
-                    description="Granular permission matrices and workspace configuration will be expanded as new modules are added."
+                    title="Reports"
+                    description="Reports and analytics will be added in a future phase."
                   />
                 }
               />
             </Route>
 
-            <Route path="*" element={<Navigate to="/people" replace />} />
+            <Route path="*" element={<DefaultLandingRedirect />} />
           </Routes>
         </BrowserRouter>
       </AuthProvider>

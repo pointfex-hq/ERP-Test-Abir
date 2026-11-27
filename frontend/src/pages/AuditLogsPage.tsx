@@ -30,9 +30,12 @@ function getModuleBadgeClass(module: string): string {
     case 'PEOPLE':
       return 'bg-violet-50 text-violet-700 border-violet-200/80 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30';
     case 'ROLES':
+    case 'ROLES_PERMISSIONS':
       return 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
     case 'SECURITY':
       return 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30';
+    case 'TEAMS':
+      return 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30';
     default:
       return 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-[#1A1E26] dark:text-gray-300 dark:border-[#242934]';
   }
@@ -43,18 +46,29 @@ function getActionBadgeClass(action: string): string {
     action.includes('FAILED') ||
     action.includes('BLOCKED') ||
     action.includes('UNAUTHORIZED') ||
-    action === 'DELETE'
+    action.includes('REVOKED') ||
+    action === 'DELETE' ||
+    action === 'DISSOLVED' ||
+    action === 'MEMBER_REMOVED'
   ) {
     return 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30';
   }
-  if (action === 'CREATE' || action === 'LOGIN') {
+  if (
+    action === 'CREATE' ||
+    action === 'LOGIN' ||
+    action.includes('GRANTED') ||
+    action.includes('ASSIGNED') ||
+    action === 'MEMBER_ADDED' ||
+    action === 'UNDISSOLVED'
+  ) {
     return 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
   }
   if (
     action === 'UPDATE' ||
     action === 'ROLE_CHANGE' ||
     action === 'STATUS_CHANGE' ||
-    action === 'PASSWORD_CHANGE'
+    action === 'PASSWORD_CHANGE' ||
+    action.includes('UPDATED')
   ) {
     return 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
   }
@@ -80,12 +94,11 @@ export const AuditLogsPage: React.FC = () => {
     totalPages: 1,
   });
   const [filterOptions, setFilterOptions] = useState<AuditLogFilterOptions>({
-    modules: ['AUTH', 'PEOPLE', 'ROLES', 'INVITATIONS', 'SECURITY'],
+    modules: ['AUTH', 'PEOPLE', 'ROLES', 'ROLES_PERMISSIONS', 'SECURITY'],
     actions: [],
     roles: [],
   });
 
-  // Filter state
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [moduleFilter, setModuleFilter] = useState('');
@@ -95,11 +108,9 @@ export const AuditLogsPage: React.FC = () => {
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
 
-  // Loading & error state
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Detail drawer state
   const [selectedLog, setSelectedLog] = useState<AuditLogDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -190,17 +201,17 @@ export const AuditLogsPage: React.FC = () => {
 
   if (!canReadAuditLogs) {
     return (
-      <div className="rounded-3xl border border-gray-200/80 bg-white p-8 shadow-sm dark:border-[#242934] dark:bg-[#13161C] sm:p-10">
+      <div className="rounded-3xl border border-gray-200/80 bg-white p-8 shadow-sm dark:border-[#242934] dark:bg-[#13161C]">
         <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
-            <ShieldAlert className="h-6 w-6" />
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
+            <ShieldAlert className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">
+            <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">
               Access Restricted
             </h2>
-            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-              You do not have permission to view system audit logs.
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              You do not have permission to view Audit Logs.
             </p>
           </div>
         </div>
@@ -218,30 +229,10 @@ export const AuditLogsPage: React.FC = () => {
   );
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
-            Audit Logs
-          </h2>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Immutable activity trail across authentication, people, roles, and security events (Asia/Dhaka).
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void fetchLogs()}
-          className="inline-flex items-center gap-2 self-start rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 dark:border-[#242934] dark:bg-[#13161C] dark:text-gray-200 dark:hover:bg-[#1A1E26]"
-        >
-          <RefreshCw className="h-4 w-4" />
-          <span>Refresh</span>
-        </button>
-      </div>
-
-      {/* Filter Card */}
+    <div className="space-y-5">
+      {/* Main Table Card */}
       <div className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-[#242934] dark:bg-[#13161C]">
+        {/* Filters Toolbar */}
         <div className="grid gap-3 border-b border-gray-100 p-4 dark:border-[#242934] md:grid-cols-12">
           <div className="relative md:col-span-4">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -249,8 +240,8 @@ export const AuditLogsPage: React.FC = () => {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search user name or email..."
-              className="w-full rounded-xl border border-gray-200 bg-gray-50/60 py-2 pl-10 pr-3.5 text-sm text-gray-900 outline-none focus:border-gray-900 focus:bg-white dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-100 dark:placeholder-gray-500 dark:focus:border-amber-400"
+              placeholder="Search actor name or email..."
+              className="w-full rounded-xl border border-gray-200 bg-gray-50/60 py-2 pl-10 pr-3 text-sm text-gray-900 outline-none focus:border-gray-900 focus:bg-white dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-100 dark:placeholder-gray-500 dark:focus:border-amber-400"
             />
           </div>
 
@@ -262,7 +253,7 @@ export const AuditLogsPage: React.FC = () => {
                 setPage(1);
               }}
               aria-label="Filter by module"
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-gray-900 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:focus:border-amber-400"
+              className="w-full rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-700 outline-none focus:border-gray-900 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:focus:border-amber-400"
             >
               <option value="">All Modules</option>
               {filterOptions.modules.map((mod) => (
@@ -281,7 +272,7 @@ export const AuditLogsPage: React.FC = () => {
                 setPage(1);
               }}
               aria-label="Filter by action"
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-gray-900 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:focus:border-amber-400"
+              className="w-full rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-700 outline-none focus:border-gray-900 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:focus:border-amber-400"
             >
               <option value="">All Actions</option>
               {filterOptions.actions.map((act) => (
@@ -300,7 +291,7 @@ export const AuditLogsPage: React.FC = () => {
                 setPage(1);
               }}
               aria-label="Filter by role"
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-gray-900 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:focus:border-amber-400"
+              className="w-full rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-700 outline-none focus:border-gray-900 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:focus:border-amber-400"
             >
               <option value="">All Roles</option>
               {filterOptions.roles.map((r) => (
@@ -311,21 +302,29 @@ export const AuditLogsPage: React.FC = () => {
             </select>
           </div>
 
-          <div className="flex items-center gap-2 md:col-span-2">
+          <div className="flex items-center justify-end gap-2 md:col-span-2">
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="w-full rounded-xl border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-[#242934] dark:text-gray-300 dark:hover:bg-[#1A1E26]"
+                className="rounded-xl border border-gray-200 px-2.5 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-[#242934] dark:text-gray-300 dark:hover:bg-[#1A1E26]"
               >
-                Clear filters
+                Clear
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => void fetchLogs()}
+              title="Refresh logs"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-[#242934] dark:text-gray-200 dark:hover:bg-[#1A1E26]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 md:col-span-12">
             <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-gray-500 dark:text-gray-400">
+              <label className="text-xs text-gray-500 dark:text-gray-400">
                 From
               </label>
               <input
@@ -335,11 +334,11 @@ export const AuditLogsPage: React.FC = () => {
                   setStartDate(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-gray-900 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:focus:border-amber-400"
+                className="rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-gray-900 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:focus:border-amber-400"
               />
             </div>
             <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-gray-500 dark:text-gray-400">
+              <label className="text-xs text-gray-500 dark:text-gray-400">
                 To
               </label>
               <input
@@ -349,7 +348,7 @@ export const AuditLogsPage: React.FC = () => {
                   setEndDate(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-gray-900 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:focus:border-amber-400"
+                className="rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-gray-900 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:focus:border-amber-400"
               />
             </div>
           </div>
@@ -360,9 +359,9 @@ export const AuditLogsPage: React.FC = () => {
           <div className="divide-y divide-gray-100 p-4 dark:divide-[#242934]">
             {[1, 2, 3, 4, 5, 6].map((n) => (
               <div key={n} className="flex items-center justify-between py-3.5">
-                <div className="h-4 w-40 animate-pulse rounded bg-gray-200 dark:bg-[#242934]" />
-                <div className="h-4 w-56 animate-pulse rounded bg-gray-100 dark:bg-[#1A1E26]" />
-                <div className="h-6 w-20 animate-pulse rounded-lg bg-gray-100 dark:bg-[#1A1E26]" />
+                <div className="h-4 w-36 animate-pulse rounded bg-gray-200 dark:bg-[#242934]" />
+                <div className="h-4 w-48 animate-pulse rounded bg-gray-100 dark:bg-[#1A1E26]" />
+                <div className="h-6 w-16 animate-pulse rounded-lg bg-gray-100 dark:bg-[#1A1E26]" />
               </div>
             ))}
           </div>
@@ -391,105 +390,152 @@ export const AuditLogsPage: React.FC = () => {
             <h3 className="mt-3 text-base font-semibold text-gray-900 dark:text-gray-100">
               No audit events found
             </h3>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {hasActiveFilters
-                ? 'Try clearing or adjusting your search filters.'
-                : 'Recorded system and user activities will appear here.'}
-            </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-gray-100 bg-gray-50/70 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-400">
-                  <th className="px-5 py-3.5">Timestamp (BDT)</th>
-                  <th className="px-4 py-3.5">User / Actor</th>
-                  <th className="px-4 py-3.5">Role</th>
-                  <th className="px-4 py-3.5">Module</th>
-                  <th className="px-4 py-3.5">Action</th>
-                  <th className="px-4 py-3.5">Activity Description</th>
-                  <th className="px-5 py-3.5 text-right">Details</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 text-sm dark:divide-[#242934]">
-                {logs.map((entry) => (
-                  <tr
-                    key={entry.id}
-                    className="transition-colors hover:bg-gray-50/70 dark:hover:bg-[#1A1E26]/60"
-                  >
-                    <td className="whitespace-nowrap px-5 py-3.5 text-xs font-medium text-gray-600 dark:text-gray-300">
-                      {formatDhakaTimestamp(entry.createdAt, false)}
-                    </td>
+          <>
+            {/* Desktop Clean Fixed-Fit Table (Zero Horizontal Scroll) */}
+            <div className="hidden md:block">
+              <table className="w-full table-fixed border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-gray-100 bg-gray-50/70 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-400">
+                    <th className="w-[15%] px-4 py-3">Timestamp</th>
+                    <th className="w-[18%] px-3 py-3">User / Actor</th>
+                    <th className="w-[10%] px-3 py-3">Role</th>
+                    <th className="w-[13%] px-3 py-3">Module</th>
+                    <th className="w-[15%] px-3 py-3">Action</th>
+                    <th className="w-[21%] px-3 py-3">Activity</th>
+                    <th className="w-[8%] px-4 py-3 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 text-xs dark:divide-[#242934]">
+                  {logs.map((entry) => (
+                    <tr
+                      key={entry.id}
+                      className="transition-colors hover:bg-gray-50/70 dark:hover:bg-[#1A1E26]/60"
+                    >
+                      <td className="px-4 py-3 align-top font-medium text-gray-600 dark:text-gray-300">
+                        {formatDhakaTimestamp(entry.createdAt, false)}
+                      </td>
 
-                    <td className="px-4 py-3.5">
-                      <div className="min-w-[150px]">
-                        <p className="font-semibold text-gray-900 dark:text-gray-100">
-                          {entry.userName || 'System / Anonymous'}
+                      <td className="px-3 py-3 align-top">
+                        <p className="truncate font-semibold text-gray-900 dark:text-gray-100">
+                          {entry.userName || 'System'}
                         </p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                        <p className="truncate text-[11px] text-gray-500 dark:text-gray-400">
                           {entry.userEmail || '—'}
                         </p>
-                      </div>
-                    </td>
+                      </td>
 
-                    <td className="whitespace-nowrap px-4 py-3.5">
-                      {entry.userRole ? (
-                        <span className="inline-flex items-center rounded-lg bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-[#1A1E26] dark:text-gray-300">
-                          {entry.userRole}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-gray-400">—</span>
-                      )}
-                    </td>
+                      <td className="px-3 py-3 align-top">
+                        {entry.userRole ? (
+                          <span className="inline-block max-w-full truncate rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:bg-[#1A1E26] dark:text-gray-300">
+                            {entry.userRole}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400">—</span>
+                        )}
+                      </td>
 
-                    <td className="whitespace-nowrap px-4 py-3.5">
-                      <span
-                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${getModuleBadgeClass(entry.module)}`}
-                      >
-                        {entry.module}
-                      </span>
-                    </td>
-
-                    <td className="whitespace-nowrap px-4 py-3.5">
-                      <span
-                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${getActionBadgeClass(entry.action)}`}
-                      >
-                        {entry.action}
-                      </span>
-                    </td>
-
-                    <td className="max-w-xs px-4 py-3.5 text-gray-700 dark:text-gray-300">
-                      <p className="line-clamp-2 text-xs leading-relaxed">
-                        {entry.description}
-                      </p>
-                    </td>
-
-                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                      {canReadAuditDetails ? (
-                        <button
-                          type="button"
-                          onClick={() => void openDetails(entry.id)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-100 dark:border-[#242934] dark:text-gray-200 dark:hover:bg-[#1A1E26]"
+                      <td className="px-3 py-3 align-top">
+                        <span
+                          className={`inline-block max-w-full truncate rounded-md border px-2 py-0.5 text-[10px] font-semibold ${getModuleBadgeClass(entry.module)}`}
                         >
-                          <Eye className="h-3.5 w-3.5" />
-                          <span>Details</span>
-                        </button>
-                      ) : (
-                        <span className="text-xs text-gray-400">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                          {entry.module}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-3 align-top">
+                        <span
+                          className={`inline-block max-w-full truncate rounded-md border px-2 py-0.5 text-[10px] font-semibold ${getActionBadgeClass(entry.action)}`}
+                        >
+                          {entry.action}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-3 align-top text-gray-700 dark:text-gray-300">
+                        <p className="line-clamp-2 break-words leading-relaxed">
+                          {entry.description}
+                        </p>
+                      </td>
+
+                      <td className="px-4 py-3 text-right align-top">
+                        {canReadAuditDetails ? (
+                          <button
+                            type="button"
+                            onClick={() => void openDetails(entry.id)}
+                            title="View full details"
+                            className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1 text-[11px] font-medium text-gray-700 transition hover:bg-gray-100 dark:border-[#242934] dark:text-gray-200 dark:hover:bg-[#1A1E26]"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                        ) : (
+                          <span className="text-gray-400">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Stacked Cards (Zero Horizontal Scroll) */}
+            <div className="divide-y divide-gray-100 dark:divide-[#242934] md:hidden">
+              {logs.map((entry) => (
+                <div key={entry.id} className="space-y-2 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                        {entry.userName || 'System'}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        {entry.userEmail || '—'}
+                      </p>
+                    </div>
+                    {canReadAuditDetails && (
+                      <button
+                        type="button"
+                        onClick={() => void openDetails(entry.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 dark:border-[#242934] dark:text-gray-200"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>Details</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${getModuleBadgeClass(entry.module)}`}
+                    >
+                      {entry.module}
+                    </span>
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${getActionBadgeClass(entry.action)}`}
+                    >
+                      {entry.action}
+                    </span>
+                    {entry.userRole && (
+                      <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-700 dark:bg-[#1A1E26] dark:text-gray-300">
+                        {entry.userRole}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-700 dark:text-gray-300">
+                    {entry.description}
+                  </p>
+                  <p className="text-[11px] text-gray-400">
+                    {formatDhakaTimestamp(entry.createdAt, false)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
         {/* Pagination */}
         {!loading && !error && meta.total > 0 && (
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-gray-100 px-5 py-3.5 text-xs text-gray-500 dark:border-[#242934] dark:text-gray-400 sm:flex-row">
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-gray-100 px-5 py-3 text-xs text-gray-500 dark:border-[#242934] dark:text-gray-400 sm:flex-row">
             <span>
-              Showing page{' '}
+              Page{' '}
               <strong className="text-gray-900 dark:text-gray-100">
                 {meta.page}
               </strong>{' '}
@@ -497,7 +543,7 @@ export const AuditLogsPage: React.FC = () => {
               <strong className="text-gray-900 dark:text-gray-100">
                 {meta.totalPages}
               </strong>{' '}
-              ({meta.total} total {meta.total === 1 ? 'event' : 'events'})
+              ({meta.total} total)
             </span>
             <div className="flex items-center gap-2">
               <button

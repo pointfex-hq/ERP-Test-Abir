@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
-import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
+import {
+  ANY_PERMISSIONS_KEY,
+  PERMISSIONS_KEY,
+} from '../decorators/permissions.decorator';
 import { AuthenticatedUser } from '../decorators/current-user.decorator';
 import { AuthorizationService } from '../../authorization/authorization.service';
 import { AuditLogsService } from '../../audit-logs/audit-logs.service';
@@ -25,8 +28,15 @@ export class PermissionsGuard implements CanActivate {
       PERMISSIONS_KEY,
       [context.getHandler(), context.getClass()],
     );
+    const anyPermissions = this.reflector.getAllAndOverride<string[]>(
+      ANY_PERMISSIONS_KEY,
+      [context.getHandler(), context.getClass()],
+    );
 
-    if (!requiredPermissions || requiredPermissions.length === 0) {
+    if (
+      (!requiredPermissions || requiredPermissions.length === 0) &&
+      (!anyPermissions || anyPermissions.length === 0)
+    ) {
       return true;
     }
 
@@ -47,13 +57,26 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException('Access denied: missing user context');
     }
 
-    const allowed = await this.authorizationService.hasAllPermissions(
-      user.id,
-      requiredPermissions,
-    );
+    let allowed = true;
+    if (requiredPermissions && requiredPermissions.length > 0) {
+      allowed = await this.authorizationService.hasAllPermissions(
+        user.id,
+        requiredPermissions,
+      );
+    } else if (anyPermissions && anyPermissions.length > 0) {
+      const effective = await this.authorizationService.getEffectivePermissions(
+        user.id,
+      );
+      const effectiveSet = new Set(effective);
+      allowed = anyPermissions.some((perm) => effectiveSet.has(perm));
+    }
 
     if (!allowed) {
       const ctx = extractRequestContext(request);
+      const missingLabel =
+        requiredPermissions && requiredPermissions.length > 0
+          ? requiredPermissions.join(', ')
+          : `any of: ${anyPermissions?.join(', ') ?? ''}`;
       void this.auditLogsService.record({
         userId: user.id,
         userName: user.fullName,
@@ -61,7 +84,7 @@ export class PermissionsGuard implements CanActivate {
         userRole: user.roleName,
         module: 'SECURITY',
         action: 'UNAUTHORIZED_ACCESS',
-        description: `Rejected unauthorized ${request.method} ${request.originalUrl} (missing permissions: ${requiredPermissions.join(', ')})`,
+        description: `Rejected unauthorized ${request.method} ${request.originalUrl} (missing permissions: ${missingLabel})`,
         ipAddress: ctx.ipAddress,
         userAgent: ctx.userAgent,
       });

@@ -188,4 +188,62 @@ describe('AuthService', () => {
       expect.objectContaining({ module: 'AUTH', action: 'LOGOUT' }),
     );
   });
+
+  it('updates own permitted profile fields (fullName, phone, profilePicture) and logs PEOPLE:UPDATE', async () => {
+    const actor: AuthenticatedUser = {
+      id: 3,
+      fullName: 'Dev User',
+      email: 'dev@pointfex.com',
+      phone: null,
+      profilePicture: null,
+      roleId: 7,
+      roleName: 'Developer',
+      status: UserStatus.ACTIVE,
+      isProtected: false,
+      permissions: [],
+    };
+
+    prisma.user.findUnique.mockResolvedValue({
+      id: BigInt(3),
+      fullName: 'Dev User',
+      email: 'dev@pointfex.com',
+      phone: null,
+      profilePicture: null,
+      roleId: BigInt(7),
+      status: UserStatus.ACTIVE,
+      isProtected: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      role: { id: BigInt(7), name: 'Developer', description: 'Dev', isProtected: false },
+    });
+
+    prisma.user.update.mockResolvedValue({
+      id: BigInt(3),
+      fullName: 'Dev Updated',
+      email: 'dev@pointfex.com',
+      phone: '+8801711111111',
+      profilePicture: 'https://example.com/avatar.png',
+      roleId: BigInt(7),
+      status: UserStatus.ACTIVE,
+      isProtected: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      role: { id: BigInt(7), name: 'Developer', description: 'Dev', isProtected: false },
+    });
+
+    const updated = await authService.updateOwnProfile(actor, {
+      fullName: 'Dev Updated',
+      phone: '+8801711111111',
+      profilePicture: 'https://example.com/avatar.png',
+    });
+
+    expect(updated.fullName).toBe('Dev Updated');
+    expect(updated.profilePicture).toBe('https://example.com/avatar.png');
+    expect(auditLogsService.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'PEOPLE',
+        action: 'UPDATE',
+      }),
+    );
+  });
 });

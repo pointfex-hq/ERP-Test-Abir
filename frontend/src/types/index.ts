@@ -23,8 +23,13 @@ export const PERMISSIONS = {
   AUDIT_LOGS_VIEW: 'audit_logs.view',
   AUDIT_LOGS_VIEW_DETAILS: 'audit_logs.view_details',
 
-  SECURITY_VIEW: 'security.view',
-  SECURITY_MANAGE: 'security.manage',
+  TEAMS_VIEW: 'teams.view',
+  TEAMS_CREATE: 'teams.create',
+  TEAMS_UPDATE: 'teams.update',
+  TEAMS_DELETE: 'teams.delete',
+  TEAMS_MANAGE_MEMBERS: 'teams.manage_members',
+  TEAMS_ASSIGN_PM: 'teams.assign_pm',
+  TEAMS_DISSOLVE: 'teams.dissolve',
 } as const;
 
 export type Permission = string;
@@ -66,9 +71,17 @@ export interface PaginationMeta {
   totalPages: number;
 }
 
+export interface UserStats {
+  totalUsers: number;
+  activeUsers: number;
+  inactiveUsers: number;
+  suspendedUsers: number;
+}
+
 export interface PaginatedUsersResponse {
   data: User[];
   meta: PaginationMeta;
+  stats?: UserStats;
 }
 
 export interface LoginResponse {
@@ -198,4 +211,71 @@ export interface ApiErrorResponse {
   message: string | string[];
   timestamp?: string;
   path?: string;
+}
+
+export type TeamStatus = 'ACTIVE' | 'DISSOLVED';
+
+export interface TeamUserSummary {
+  id: number;
+  fullName: string;
+  email: string;
+  profilePicture: string | null;
+  status: UserStatus;
+  role: {
+    id: number;
+    name: string;
+  };
+}
+
+export interface TeamActorSummary {
+  id: number;
+  fullName: string;
+}
+
+export interface TeamProjectPlaceholder {
+  id: number;
+  name: string;
+  status: string;
+}
+
+export interface TeamMemberItem {
+  id: number;
+  userId: number;
+  joinedAt: string;
+  addedBy: TeamActorSummary | null;
+  user: TeamUserSummary;
+}
+
+export interface TeamStats {
+  totalTeams: number;
+  activeTeams: number;
+  dissolvedTeams: number;
+  totalMemberships: number;
+  myTeamsCount?: number;
+}
+
+export interface TeamSummary {
+  id: number;
+  name: string;
+  description: string | null;
+  status: TeamStatus;
+  pmId: number;
+  pm: TeamUserSummary;
+  memberCount: number;
+  myRole?: 'PM' | 'MEMBER' | null;
+  currentProject: TeamProjectPlaceholder | null;
+  createdBy: TeamActorSummary | null;
+  dissolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeamDetail extends TeamSummary {
+  members: TeamMemberItem[];
+}
+
+export interface PaginatedTeamsResponse {
+  data: TeamSummary[];
+  meta: PaginationMeta;
+  stats: TeamStats;
 }

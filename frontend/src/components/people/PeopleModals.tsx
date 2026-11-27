@@ -371,12 +371,18 @@ export const ViewPersonModal: React.FC<ViewPersonModalProps> = ({
 
 interface EditPersonModalProps {
   user: User | null;
+  roles: Role[];
+  canChangeRole?: boolean;
+  canChangeStatus?: boolean;
   onClose: () => void;
   onUpdated: (user: User) => void;
 }
 
 export const EditPersonModal: React.FC<EditPersonModalProps> = ({
   user,
+  roles,
+  canChangeRole = false,
+  canChangeStatus = false,
   onClose,
   onUpdated,
 }) => {
@@ -384,6 +390,8 @@ export const EditPersonModal: React.FC<EditPersonModalProps> = ({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [profilePicture, setProfilePicture] = useState('');
+  const [roleId, setRoleId] = useState<string>('');
+  const [status, setStatus] = useState<UserStatus>('ACTIVE');
   const [newPassword, setNewPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -394,6 +402,8 @@ export const EditPersonModal: React.FC<EditPersonModalProps> = ({
       setEmail(user.email);
       setPhone(user.phone || '');
       setProfilePicture(user.profilePicture || '');
+      setRoleId(String(user.roleId));
+      setStatus(user.status);
       setNewPassword('');
       setError(null);
     }
@@ -402,20 +412,54 @@ export const EditPersonModal: React.FC<EditPersonModalProps> = ({
   if (!user) return null;
 
   const isProtected = Boolean(user.isProtected);
+  const assignableRoles = roles.filter((r) => !r.isProtected);
+  const roleOptions =
+    assignableRoles.length > 0
+      ? isProtected
+        ? roles
+        : assignableRoles.some((r) => r.id === user.role.id)
+          ? assignableRoles
+          : [{ ...user.role, isProtected: false, createdAt: '', updatedAt: '' }, ...assignableRoles]
+      : [{ ...user.role, isProtected: isProtected, createdAt: '', updatedAt: '' }];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setIsSubmitting(true);
     try {
-      const updated = await usersApi.update(user.id, {
-        fullName: fullName.trim(),
-        ...(isProtected ? {} : { email: email.trim().toLowerCase() }),
-        phone: phone.trim() || null,
-        profilePicture: profilePicture.trim() || null,
-        ...(!isProtected && newPassword ? { password: newPassword } : {}),
-      });
-      onUpdated(updated);
+      const normalizedFullName = fullName.trim();
+      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedPhone = phone.trim() || null;
+      const normalizedPicture = profilePicture.trim() || null;
+
+      const hasProfileChanges =
+        normalizedFullName !== user.fullName ||
+        (!isProtected && normalizedEmail !== user.email.toLowerCase()) ||
+        normalizedPhone !== (user.phone || null) ||
+        normalizedPicture !== (user.profilePicture || null) ||
+        (!isProtected && newPassword.length > 0);
+
+      let latestUser = user;
+
+      if (hasProfileChanges) {
+        latestUser = await usersApi.update(user.id, {
+          fullName: normalizedFullName,
+          ...(isProtected ? {} : { email: normalizedEmail }),
+          phone: normalizedPhone,
+          profilePicture: normalizedPicture,
+          ...(!isProtected && newPassword ? { password: newPassword } : {}),
+        });
+      }
+
+      if (!isProtected && canChangeRole && Number(roleId) !== user.roleId) {
+        latestUser = await usersApi.updateRole(user.id, Number(roleId));
+      }
+
+      if (!isProtected && canChangeStatus && status !== user.status) {
+        latestUser = await usersApi.updateStatus(user.id, status);
+      }
+
+      onUpdated(latestUser);
       onClose();
     } catch (err) {
       setError(extractApiErrorMessage(err));
@@ -432,7 +476,7 @@ export const EditPersonModal: React.FC<EditPersonModalProps> = ({
       subtitle={
         isProtected
           ? 'Permitted personal information (name, phone, avatar) can be updated.'
-          : `Update profile details for ${user.fullName}.`
+          : `Update profile details, role, and account status for ${user.fullName}.`
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -469,6 +513,38 @@ export const EditPersonModal: React.FC<EditPersonModalProps> = ({
             onChange={(e) => setEmail(e.target.value)}
             className={`${INPUT_CLASS} disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 dark:disabled:bg-[#111317] dark:disabled:text-gray-500`}
           />
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className={LABEL_CLASS}>Designation / Role</label>
+            <select
+              value={roleId}
+              disabled={isProtected || !canChangeRole}
+              onChange={(e) => setRoleId(e.target.value)}
+              className={`${INPUT_CLASS} disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 dark:disabled:bg-[#111317] dark:disabled:text-gray-500`}
+            >
+              {roleOptions.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={LABEL_CLASS}>Account status</label>
+            <select
+              value={status}
+              disabled={isProtected || !canChangeStatus}
+              onChange={(e) => setStatus(e.target.value as UserStatus)}
+              className={`${INPUT_CLASS} disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 dark:disabled:bg-[#111317] dark:disabled:text-gray-500`}
+            >
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+              <option value="SUSPENDED">Suspended</option>
+            </select>
+          </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

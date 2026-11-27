@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './config/env.config';
@@ -8,11 +10,19 @@ import { PermissionsModule } from './permissions/permissions.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { RolesModule } from './roles/roles.module';
+import { TeamsModule } from './teams/teams.module';
+
+const resolvedEnvFile =
+  process.env.ENV_FILE ||
+  (fs.existsSync(path.resolve(process.cwd(), '.env.local'))
+    ? '.env.local'
+    : '.env');
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      envFilePath: resolvedEnvFile,
       validate: validateEnv,
     }),
     PrismaModule,
@@ -22,6 +32,7 @@ import { RolesModule } from './roles/roles.module';
     AuthModule,
     UsersModule,
     RolesModule,
+    TeamsModule,
   ],
 })
 export class AppModule {}

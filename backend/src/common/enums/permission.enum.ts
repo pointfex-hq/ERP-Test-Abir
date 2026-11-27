@@ -19,8 +19,13 @@ export const PERMISSIONS = {
   AUDIT_LOGS_VIEW: 'audit_logs.view',
   AUDIT_LOGS_VIEW_DETAILS: 'audit_logs.view_details',
 
-  SECURITY_VIEW: 'security.view',
-  SECURITY_MANAGE: 'security.manage',
+  TEAMS_VIEW: 'teams.view',
+  TEAMS_CREATE: 'teams.create',
+  TEAMS_UPDATE: 'teams.update',
+  TEAMS_DELETE: 'teams.delete',
+  TEAMS_MANAGE_MEMBERS: 'teams.manage_members',
+  TEAMS_ASSIGN_PM: 'teams.assign_pm',
+  TEAMS_DISSOLVE: 'teams.dissolve',
 } as const;
 
 export type PermissionSlug = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

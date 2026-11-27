@@ -39,6 +39,10 @@ model User {
   auditLogs              AuditLog[]
   userPermissions        UserPermission[] @relation("UserPermissions")
   grantedUserPermissions UserPermission[] @relation("GrantedUserPermissions")
+  managedTeams           Team[]           @relation("TeamPM")
+  createdTeams           Team[]           @relation("TeamCreator")
+  teamMemberships        TeamMember[]     @relation("TeamMemberUser")
+  addedTeamMembers       TeamMember[]     @relation("TeamMemberAddedBy")
 
   @@index([roleId], map: "idx_users_role_id")
   @@index([status], map: "idx_users_status")
@@ -134,4 +138,42 @@ model AuditLog {
   @@index([userRole], map: "idx_audit_logs_user_role")
   @@index([createdAt], map: "idx_audit_logs_created_at")
   @@map("audit_logs")
+}
+
+model Team {
+  id          BigInt    @id @default(autoincrement())
+  name        String    @unique @db.VarChar(120)
+  description String?   @db.Text
+  pmId        BigInt    @map("pm_id")
+  status      String    @default("ACTIVE") @db.VarChar(20)
+  createdById BigInt?   @map("created_by")
+  dissolvedAt DateTime? @map("dissolved_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  pm        User         @relation("TeamPM", fields: [pmId], references: [id], onDelete: Restrict)
+  createdBy User?        @relation("TeamCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  members   TeamMember[]
+
+  @@index([pmId], map: "idx_teams_pm_id")
+  @@index([status], map: "idx_teams_status")
+  @@index([createdAt], map: "idx_teams_created_at")
+  @@map("teams")
+}
+
+model TeamMember {
+  id        BigInt   @id @default(autoincrement())
+  teamId    BigInt   @map("team_id")
+  userId    BigInt   @map("user_id")
+  addedById BigInt?  @map("added_by")
+  joinedAt  DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  team    Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user    User  @relation("TeamMemberUser", fields: [userId], references: [id], onDelete: Restrict)
+  addedBy User? @relation("TeamMemberAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+
+  @@unique([teamId, userId], map: "uq_team_members_team_user")
+  @@index([teamId], map: "idx_team_members_team_id")
+  @@index([userId], map: "idx_team_members_user_id")
+  @@map("team_members")
 }

@@ -8,9 +8,15 @@ import {
   LoginResponse,
   ModuleWithPermissions,
   PaginatedAuditLogsResponse,
+  PaginatedTeamsResponse,
   PaginatedUsersResponse,
   Role,
   RolePermissionDetailResponse,
+  TeamDetail,
+  TeamStats,
+  TeamStatus,
+  TeamSummary,
+  TeamUserSummary,
   User,
   UserStatus,
 } from '../types';
@@ -137,6 +143,14 @@ export const authApi = {
     const { data } = await apiClient.get<User>('/auth/me');
     return data;
   },
+  async updateProfile(payload: {
+    fullName?: string;
+    phone?: string | null;
+    profilePicture?: string | null;
+  }): Promise<User> {
+    const { data } = await apiClient.patch<User>('/auth/profile', payload);
+    return data;
+  },
   async changePassword(payload: {
     currentPassword: string;
     newPassword: string;
@@ -250,6 +264,18 @@ export const permissionsApi = {
     );
     return data;
   },
+  async bulkGrantIndividual(payload: {
+    userId: number;
+    permissionIds: number[];
+    expiresAt?: string | null;
+    reason: string;
+  }): Promise<{ grantedCount: number; skippedActiveCount: number }> {
+    const { data } = await apiClient.post<{
+      grantedCount: number;
+      skippedActiveCount: number;
+    }>('/permissions/individual-grants/bulk', payload);
+    return data;
+  },
   async revokeIndividual(grantId: number): Promise<{ message: string }> {
     const { data } = await apiClient.delete<{ message: string }>(
       `/permissions/individual-grants/${grantId}`,
@@ -285,6 +311,114 @@ export const auditLogsApi = {
   async getFilters(): Promise<AuditLogFilterOptions> {
     const { data } = await apiClient.get<AuditLogFilterOptions>(
       '/audit-logs/filters',
+    );
+    return data;
+  },
+};
+
+export interface ListTeamsParams {
+  search?: string;
+  status?: TeamStatus | '';
+  pmId?: number;
+  mine?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+export interface CreateTeamPayload {
+  name: string;
+  description?: string | null;
+  pmId: number;
+  memberIds?: number[];
+}
+
+export interface UpdateTeamPayload {
+  name?: string;
+  description?: string | null;
+  pmId?: number;
+  memberIds?: number[];
+}
+
+export const teamsApi = {
+  async list(params: ListTeamsParams = {}): Promise<PaginatedTeamsResponse> {
+    const cleanParams: Record<string, string | number> = {};
+    if (params.search) cleanParams.search = params.search;
+    if (params.status) cleanParams.status = params.status;
+    if (params.pmId) cleanParams.pmId = params.pmId;
+    if (params.mine) cleanParams.mine = 'true';
+    if (params.page) cleanParams.page = params.page;
+    if (params.limit) cleanParams.limit = params.limit;
+
+    const { data } = await apiClient.get<PaginatedTeamsResponse>('/teams', {
+      params: cleanParams,
+    });
+    return data;
+  },
+  async getMyTeams(): Promise<TeamSummary[]> {
+    const { data } = await apiClient.get<TeamSummary[]>('/teams/my-teams');
+    return data;
+  },
+  async getSummary(): Promise<TeamStats> {
+    const { data } = await apiClient.get<TeamStats>('/teams/summary');
+    return data;
+  },
+  async getAssignablePms(search?: string): Promise<TeamUserSummary[]> {
+    const { data } = await apiClient.get<TeamUserSummary[]>(
+      '/teams/assignable-pms',
+      { params: search ? { search } : {} },
+    );
+    return data;
+  },
+  async getAssignableMembers(search?: string): Promise<TeamUserSummary[]> {
+    const { data } = await apiClient.get<TeamUserSummary[]>(
+      '/teams/assignable-members',
+      { params: search ? { search } : {} },
+    );
+    return data;
+  },
+  async getById(id: number): Promise<TeamDetail> {
+    const { data } = await apiClient.get<TeamDetail>(`/teams/${id}`);
+    return data;
+  },
+  async create(payload: CreateTeamPayload): Promise<TeamDetail> {
+    const { data } = await apiClient.post<TeamDetail>('/teams', payload);
+    return data;
+  },
+  async update(id: number, payload: UpdateTeamPayload): Promise<TeamDetail> {
+    const { data } = await apiClient.patch<TeamDetail>(`/teams/${id}`, payload);
+    return data;
+  },
+  async changePm(id: number, pmId: number): Promise<TeamDetail> {
+    const { data } = await apiClient.patch<TeamDetail>(`/teams/${id}/pm`, {
+      pmId,
+    });
+    return data;
+  },
+  async addMembers(id: number, userIds: number[]): Promise<TeamDetail> {
+    const { data } = await apiClient.post<TeamDetail>(`/teams/${id}/members`, {
+      userIds,
+    });
+    return data;
+  },
+  async removeMember(teamId: number, userId: number): Promise<TeamDetail> {
+    const { data } = await apiClient.delete<TeamDetail>(
+      `/teams/${teamId}/members/${userId}`,
+    );
+    return data;
+  },
+  async dissolve(id: number): Promise<TeamDetail> {
+    const { data } = await apiClient.post<TeamDetail>(`/teams/${id}/dissolve`);
+    return data;
+  },
+  async undissolve(id: number): Promise<TeamDetail> {
+    const { data } = await apiClient.post<TeamDetail>(
+      `/teams/${id}/undissolve`,
+    );
+    return data;
+  },
+  async remove(id: number): Promise<{ message: string }> {
+    const { data } = await apiClient.delete<{ message: string }>(
+      `/teams/${id}`,
     );
     return data;
   },
