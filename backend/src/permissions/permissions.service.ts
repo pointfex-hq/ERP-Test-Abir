@@ -51,6 +51,27 @@ export interface IndividualGrantResponse {
   isExpired: boolean;
 }
 
+const NAVBAR_MODULE_ORDER = [
+  'people',
+  'teams',
+  'projects',
+  'roles_permissions',
+  'audit_logs',
+];
+
+function sortModulesByNavbarOrder<T extends { slug: string; id: bigint | number }>(
+  modules: T[],
+): T[] {
+  return [...modules].sort((a, b) => {
+    const idxA = NAVBAR_MODULE_ORDER.indexOf(a.slug);
+    const idxB = NAVBAR_MODULE_ORDER.indexOf(b.slug);
+    const rankA = idxA === -1 ? Number.MAX_SAFE_INTEGER : idxA;
+    const rankB = idxB === -1 ? Number.MAX_SAFE_INTEGER : idxB;
+    if (rankA !== rankB) return rankA - rankB;
+    return Number(a.id) - Number(b.id);
+  });
+}
+
 @Injectable()
 export class PermissionsService {
   constructor(
@@ -94,7 +115,7 @@ export class PermissionsService {
       },
     });
 
-    return modules.map((m) => ({
+    return sortModulesByNavbarOrder(modules).map((m) => ({
       id: Number(m.id),
       name: m.name,
       slug: m.slug,
@@ -150,7 +171,7 @@ export class PermissionsService {
       },
     });
 
-    return modules.map((mod) => ({
+    return sortModulesByNavbarOrder(modules).map((mod) => ({
       id: Number(mod.id),
       name: mod.name,
       slug: mod.slug,

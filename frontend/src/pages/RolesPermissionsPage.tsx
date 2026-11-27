@@ -48,6 +48,19 @@ function formatShortDhaka(iso: string): string {
   }).format(new Date(iso));
 }
 
+function sortModulesForNavbar(
+  mods: ModuleWithPermissions[],
+): ModuleWithPermissions[] {
+  const order = ['people', 'teams', 'projects', 'roles_permissions', 'audit_logs'];
+  return [...mods].sort((a, b) => {
+    const rankA = order.indexOf(a.slug);
+    const rankB = order.indexOf(b.slug);
+    const safeA = rankA === -1 ? Number.MAX_SAFE_INTEGER : rankA;
+    const safeB = rankB === -1 ? Number.MAX_SAFE_INTEGER : rankB;
+    return safeA - safeB;
+  });
+}
+
 function setsEqual(a: number[], b: number[]): boolean {
   if (a.length !== b.length) return false;
   const sa = [...a].sort((x, y) => x - y);
@@ -159,8 +172,9 @@ export const RolesPermissionsPage: React.FC = () => {
         permissionsApi
           .getGrouped()
           .then((mods) => {
-            setModules(mods);
-            syncDraftFromModules(mods);
+            const ordered = sortModulesForNavbar(mods);
+            setModules(ordered);
+            syncDraftFromModules(ordered);
           })
           .catch((err) => setError(extractApiErrorMessage(err)))
           .finally(() => setModulesLoading(false)),
@@ -231,8 +245,9 @@ export const RolesPermissionsPage: React.FC = () => {
         roleIds: item.nextRoleIds,
       }));
       const res = await permissionsApi.bulkUpdateRoleAssignments(payload);
-      setModules(res.modules);
-      syncDraftFromModules(res.modules);
+      const ordered = sortModulesForNavbar(res.modules);
+      setModules(ordered);
+      syncDraftFromModules(ordered);
       setConfirmSaveOpen(false);
       setSuccessBanner(
         `Saved permission updates for ${res.updatedCount} permission(s).`,
@@ -557,9 +572,6 @@ export const RolesPermissionsPage: React.FC = () => {
                                     <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">
                                       {perm.name}
                                     </span>
-                                    <code className="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-[#1A1E26] dark:text-gray-300">
-                                      {perm.slug}
-                                    </code>
                                     {isDirty && (
                                       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                                         Modified
@@ -767,7 +779,7 @@ export const RolesPermissionsPage: React.FC = () => {
         onClose={() => setGrantModalPerm(null)}
         onGranted={(grant) => {
           setSuccessBanner(
-            `Granted "${grant.permission?.slug || 'permission'}" to ${grant.user.fullName}.`,
+            `Granted "${grant.permission?.name || 'permission'}" to ${grant.user.fullName}.`,
           );
           void fetchAll();
           void refreshProfile();

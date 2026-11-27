@@ -445,9 +445,24 @@ export const TeamsPage: React.FC = () => {
                           type="button"
                           onClick={() => handleOpenEdit(team)}
                           title="Edit team"
-                          className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-[#242934] dark:bg-[#13161C] dark:text-gray-200"
+                          aria-label="Edit team"
+                          className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
                         >
-                          Edit
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      )}
+                      {!isDissolved && canDissolve && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDissolveError(null);
+                            setDissolveTarget(team);
+                          }}
+                          title="Dissolve team"
+                          aria-label="Dissolve team"
+                          className="rounded-lg p-1.5 text-amber-600 transition hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-500/15"
+                        >
+                          <Archive className="h-4 w-4" />
                         </button>
                       )}
                       {isDissolved && canDissolve && (
@@ -458,9 +473,24 @@ export const TeamsPage: React.FC = () => {
                             setUndissolveTarget(team);
                           }}
                           title="Undissolve team"
-                          className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+                          aria-label="Undissolve team"
+                          className="rounded-lg p-1.5 text-emerald-600 transition hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
                         >
-                          Undissolve
+                          <RotateCcw className="h-4 w-4" />
+                        </button>
+                      )}
+                      {!isDissolved && canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeleteTarget(team);
+                          }}
+                          title="Delete team permanently"
+                          aria-label="Delete team permanently"
+                          className="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                        >
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       )}
                     </div>
@@ -580,12 +610,12 @@ export const TeamsPage: React.FC = () => {
                 <thead className="bg-gray-50/80 dark:bg-[#0D0F14]/70">
                   <tr className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                     <th className="w-[22%] px-4 py-3.5">Team</th>
-                    <th className="w-[19%] px-4 py-3.5">Project Manager</th>
+                    <th className="w-[18%] px-4 py-3.5">Project Manager</th>
                     <th className="w-[9%] px-3 py-3.5">Members</th>
-                    <th className="w-[13%] px-3 py-3.5">Current Project</th>
+                    <th className="w-[15%] px-3 py-3.5">Current Project</th>
                     <th className="w-[10%] px-3 py-3.5">Status</th>
                     <th className="w-[9%] px-3 py-3.5">Created</th>
-                    <th className="w-[18%] px-4 py-3.5 text-right">Actions</th>
+                    <th className="w-[17%] px-4 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-sm dark:divide-[#242934]">
@@ -637,12 +667,15 @@ export const TeamsPage: React.FC = () => {
 
                         <td className="px-3 py-3.5 align-middle">
                           {team.currentProject ? (
-                            <span className="inline-flex max-w-full items-center gap-1 truncate rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+                            <Link
+                              to={`/projects/${team.currentProject.id}`}
+                              className="inline-flex max-w-full items-center gap-1 truncate rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 transition hover:bg-sky-100 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
+                            >
                               <FolderKanban className="h-3.5 w-3.5 shrink-0" />
                               <span className="truncate">
                                 {team.currentProject.name}
                               </span>
-                            </span>
+                            </Link>
                           ) : (
                             <span className="text-xs text-gray-400 dark:text-gray-500">
                               Unassigned
@@ -672,6 +705,7 @@ export const TeamsPage: React.FC = () => {
                                 type="button"
                                 onClick={() => handleOpenEdit(team)}
                                 title="Edit team"
+                                aria-label="Edit team"
                                 className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
                               >
                                 <Pencil className="h-4 w-4" />
@@ -685,6 +719,7 @@ export const TeamsPage: React.FC = () => {
                                   setDissolveTarget(team);
                                 }}
                                 title="Dissolve team"
+                                aria-label="Dissolve team"
                                 className="rounded-lg p-1.5 text-amber-600 transition hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-500/15"
                               >
                                 <Archive className="h-4 w-4" />
@@ -698,12 +733,13 @@ export const TeamsPage: React.FC = () => {
                                   setUndissolveTarget(team);
                                 }}
                                 title="Undissolve team"
+                                aria-label="Undissolve team"
                                 className="rounded-lg p-1.5 text-emerald-600 transition hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
                               >
                                 <RotateCcw className="h-4 w-4" />
                               </button>
                             )}
-                            {!isDissolved && !team.currentProject && canDelete && (
+                            {!isDissolved && canDelete && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -711,7 +747,8 @@ export const TeamsPage: React.FC = () => {
                                   setDeleteTarget(team);
                                 }}
                                 title="Delete team permanently"
-                                className="rounded-lg p-1.5 text-rose-500 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                                aria-label="Delete team permanently"
+                                className="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
@@ -772,10 +809,10 @@ export const TeamsPage: React.FC = () => {
                       <span className="text-gray-400 dark:text-gray-500">
                         Created {formatDate(team.createdAt)}
                       </span>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Link
                           to={`/teams/${team.id}`}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1 font-semibold text-white dark:bg-amber-500 dark:text-[#111317]"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1 text-xs font-semibold text-white dark:bg-amber-500 dark:text-[#111317]"
                         >
                           <span>Details</span>
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -784,9 +821,11 @@ export const TeamsPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(team)}
-                            className="rounded-lg border border-gray-200 px-2.5 py-1 font-medium text-gray-700 dark:border-[#242934] dark:text-gray-200"
+                            title="Edit team"
+                            aria-label="Edit team"
+                            className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
                           >
-                            Edit
+                            <Pencil className="h-4 w-4" />
                           </button>
                         )}
                         {!isDissolved && canDissolve && (
@@ -796,9 +835,11 @@ export const TeamsPage: React.FC = () => {
                               setDissolveError(null);
                               setDissolveTarget(team);
                             }}
-                            className="rounded-lg border border-amber-200 px-2.5 py-1 font-medium text-amber-700 dark:border-amber-500/30 dark:text-amber-300"
+                            title="Dissolve team"
+                            aria-label="Dissolve team"
+                            className="rounded-lg p-1.5 text-amber-600 transition hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-500/15"
                           >
-                            Dissolve
+                            <Archive className="h-4 w-4" />
                           </button>
                         )}
                         {isDissolved && canDissolve && (
@@ -808,21 +849,25 @@ export const TeamsPage: React.FC = () => {
                               setUndissolveError(null);
                               setUndissolveTarget(team);
                             }}
-                            className="rounded-lg border border-emerald-200 px-2.5 py-1 font-medium text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300"
+                            title="Undissolve team"
+                            aria-label="Undissolve team"
+                            className="rounded-lg p-1.5 text-emerald-600 transition hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
                           >
-                            Undissolve
+                            <RotateCcw className="h-4 w-4" />
                           </button>
                         )}
-                        {!isDissolved && !team.currentProject && canDelete && (
+                        {!isDissolved && canDelete && (
                           <button
                             type="button"
                             onClick={() => {
                               setDeleteError(null);
                               setDeleteTarget(team);
                             }}
-                            className="rounded-lg border border-rose-200 px-2.5 py-1 font-medium text-rose-600 dark:border-rose-500/30 dark:text-rose-400"
+                            title="Delete team permanently"
+                            aria-label="Delete team permanently"
+                            className="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15"
                           >
-                            Delete
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         )}
                       </div>

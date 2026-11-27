@@ -1,6 +1,7 @@
 import axios, { AxiosError } from 'axios';
 import {
   ApiErrorResponse,
+  AssignableTeam,
   AssignableUserSummary,
   AuditLogDetail,
   AuditLogFilterOptions,
@@ -8,8 +9,17 @@ import {
   LoginResponse,
   ModuleWithPermissions,
   PaginatedAuditLogsResponse,
+  PaginatedProjectsResponse,
   PaginatedTeamsResponse,
   PaginatedUsersResponse,
+  ProjectDetail,
+  ProjectMilestone,
+  ProjectMilestoneStatus,
+  ProjectResource,
+  ProjectResourceType,
+  ProjectStatus,
+  ProjectSummary,
+  ProjectTeamSnapshot,
   Role,
   RolePermissionDetailResponse,
   TeamDetail,
@@ -419,6 +429,202 @@ export const teamsApi = {
   async remove(id: number): Promise<{ message: string }> {
     const { data } = await apiClient.delete<{ message: string }>(
       `/teams/${id}`,
+    );
+    return data;
+  },
+};
+
+export interface InitialProjectResourcePayload {
+  resourceType: ProjectResourceType;
+  displayName: string;
+  url: string;
+  description?: string | null;
+}
+
+export interface ListProjectsParams {
+  search?: string;
+  status?: ProjectStatus | '';
+  teamId?: number;
+  mine?: boolean;
+  overdue?: boolean;
+  sortBy?: 'createdAt' | 'updatedAt' | 'deadline' | 'name';
+  sortOrder?: 'asc' | 'desc';
+  page?: number;
+  limit?: number;
+}
+
+export interface CreateProjectPayload {
+  name: string;
+  description?: string | null;
+  teamId?: number | null;
+  startDate?: string | null;
+  deadline?: string | null;
+  resources?: InitialProjectResourcePayload[];
+}
+
+export interface UpdateProjectPayload {
+  name?: string;
+  description?: string | null;
+  startDate?: string | null;
+  deadline?: string | null;
+}
+
+export const projectsApi = {
+  async list(
+    params: ListProjectsParams = {},
+  ): Promise<PaginatedProjectsResponse> {
+    const cleanParams: Record<string, string | number> = {};
+    if (params.search) cleanParams.search = params.search;
+    if (params.status) cleanParams.status = params.status;
+    if (params.teamId) cleanParams.teamId = params.teamId;
+    if (params.mine) cleanParams.mine = 'true';
+    if (params.overdue) cleanParams.overdue = 'true';
+    if (params.sortBy) cleanParams.sortBy = params.sortBy;
+    if (params.sortOrder) cleanParams.sortOrder = params.sortOrder;
+    if (params.page) cleanParams.page = params.page;
+    if (params.limit) cleanParams.limit = params.limit;
+
+    const { data } = await apiClient.get<PaginatedProjectsResponse>(
+      '/projects',
+      { params: cleanParams },
+    );
+    return data;
+  },
+  async getMyProjects(): Promise<ProjectSummary[]> {
+    const { data } = await apiClient.get<ProjectSummary[]>(
+      '/projects/my-projects',
+    );
+    return data;
+  },
+  async getAvailableTeams(): Promise<AssignableTeam[]> {
+    const { data } = await apiClient.get<AssignableTeam[]>(
+      '/projects/available-teams',
+    );
+    return data;
+  },
+  async getById(id: number): Promise<ProjectDetail> {
+    const { data } = await apiClient.get<ProjectDetail>(`/projects/${id}`);
+    return data;
+  },
+  async create(payload: CreateProjectPayload): Promise<ProjectDetail> {
+    const { data } = await apiClient.post<ProjectDetail>('/projects', payload);
+    return data;
+  },
+  async update(
+    id: number,
+    payload: UpdateProjectPayload,
+  ): Promise<ProjectDetail> {
+    const { data } = await apiClient.patch<ProjectDetail>(
+      `/projects/${id}`,
+      payload,
+    );
+    return data;
+  },
+  async remove(id: number): Promise<{ message: string }> {
+    const { data } = await apiClient.delete<{ message: string }>(
+      `/projects/${id}`,
+    );
+    return data;
+  },
+  async assignTeam(id: number, teamId: number): Promise<ProjectDetail> {
+    const { data } = await apiClient.post<ProjectDetail>(
+      `/projects/${id}/assign-team`,
+      { teamId },
+    );
+    return data;
+  },
+  async archive(id: number): Promise<ProjectDetail> {
+    const { data } = await apiClient.post<ProjectDetail>(
+      `/projects/${id}/archive`,
+    );
+    return data;
+  },
+  async unarchive(id: number, teamId?: number): Promise<ProjectDetail> {
+    const { data } = await apiClient.post<ProjectDetail>(
+      `/projects/${id}/unarchive`,
+      teamId ? { teamId } : {},
+    );
+    return data;
+  },
+  async getTeamSnapshot(id: number): Promise<ProjectTeamSnapshot | null> {
+    const { data } = await apiClient.get<ProjectTeamSnapshot | null>(
+      `/projects/${id}/team`,
+    );
+    return data;
+  },
+  async getActivity(id: number): Promise<AuditLogDetail[]> {
+    const { data } = await apiClient.get<AuditLogDetail[]>(
+      `/projects/${id}/activity`,
+    );
+    return data;
+  },
+  async addResource(
+    projectId: number,
+    payload: InitialProjectResourcePayload,
+  ): Promise<ProjectResource> {
+    const { data } = await apiClient.post<ProjectResource>(
+      `/projects/${projectId}/resources`,
+      payload,
+    );
+    return data;
+  },
+  async updateResource(
+    projectId: number,
+    resourceId: number,
+    payload: Partial<InitialProjectResourcePayload>,
+  ): Promise<ProjectResource> {
+    const { data } = await apiClient.patch<ProjectResource>(
+      `/projects/${projectId}/resources/${resourceId}`,
+      payload,
+    );
+    return data;
+  },
+  async removeResource(
+    projectId: number,
+    resourceId: number,
+  ): Promise<{ message: string }> {
+    const { data } = await apiClient.delete<{ message: string }>(
+      `/projects/${projectId}/resources/${resourceId}`,
+    );
+    return data;
+  },
+  async createMilestone(
+    projectId: number,
+    payload: {
+      title: string;
+      description?: string | null;
+      dueDate: string;
+      status?: ProjectMilestoneStatus;
+    },
+  ): Promise<ProjectMilestone> {
+    const { data } = await apiClient.post<ProjectMilestone>(
+      `/projects/${projectId}/milestones`,
+      payload,
+    );
+    return data;
+  },
+  async updateMilestone(
+    projectId: number,
+    milestoneId: number,
+    payload: {
+      title?: string;
+      description?: string | null;
+      dueDate?: string;
+      status?: ProjectMilestoneStatus;
+    },
+  ): Promise<ProjectMilestone> {
+    const { data } = await apiClient.patch<ProjectMilestone>(
+      `/projects/${projectId}/milestones/${milestoneId}`,
+      payload,
+    );
+    return data;
+  },
+  async removeMilestone(
+    projectId: number,
+    milestoneId: number,
+  ): Promise<{ message: string }> {
+    const { data } = await apiClient.delete<{ message: string }>(
+      `/projects/${projectId}/milestones/${milestoneId}`,
     );
     return data;
   },

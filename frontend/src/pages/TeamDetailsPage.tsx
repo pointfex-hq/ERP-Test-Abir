@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Archive,
   ArrowLeft,
+  ArrowRight,
   Calendar,
   CheckCircle2,
   FolderKanban,
@@ -463,13 +464,25 @@ export const TeamDetailsPage: React.FC = () => {
           </div>
 
           {team.currentProject ? (
-            <div className="mt-4 space-y-1.5">
-              <p className="text-base font-semibold text-gray-900 dark:text-gray-100">
-                {team.currentProject.name}
-              </p>
-              <span className="inline-flex rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
-                {team.currentProject.status}
-              </span>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1.5">
+                <Link
+                  to={`/projects/${team.currentProject.id}`}
+                  className="block truncate text-base font-semibold text-gray-900 transition hover:text-amber-600 dark:text-gray-100 dark:hover:text-amber-400"
+                >
+                  {team.currentProject.name}
+                </Link>
+                <span className="inline-flex rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+                  {team.currentProject.status}
+                </span>
+              </div>
+              <Link
+                to={`/projects/${team.currentProject.id}`}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-gray-800 dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
+              >
+                <span>Open</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           ) : (
             <div className="mt-4 rounded-xl border border-dashed border-gray-200 bg-gray-50/70 p-4 dark:border-[#242934] dark:bg-[#0D0F14]">
@@ -680,7 +693,7 @@ export const TeamDetailsPage: React.FC = () => {
         isOpen={changePmOpen}
         onClose={() => setChangePmOpen(false)}
         title="Change Project Manager"
-        subtitle={`Assign a new active Project Manager to ${team.name}. Selecting a current regular member promotes them to PM and removes their regular membership from this team only.`}
+        subtitle={`Assign an active Project Manager to lead ${team.name}. If the selected PM is currently a member of this team, their regular membership will be transitioned to Project Manager.`}
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleConfirmChangePm} className="space-y-4">

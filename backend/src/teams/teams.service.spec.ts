@@ -37,6 +37,8 @@ describe('TeamsService', () => {
       delete: jest.Mock;
       deleteMany: jest.Mock;
     };
+    project: { count: jest.Mock };
+    projectTeamSnapshot: { count: jest.Mock };
     $transaction: jest.Mock;
   };
   let auditLogsService: { record: jest.Mock };
@@ -155,6 +157,8 @@ describe('TeamsService', () => {
         delete: jest.fn(),
         deleteMany: jest.fn(),
       },
+      project: { count: jest.fn().mockResolvedValue(0) },
+      projectTeamSnapshot: { count: jest.fn().mockResolvedValue(0) },
       $transaction: jest.fn(async (cb) => cb(prisma)),
     };
     auditLogsService = { record: jest.fn().mockResolvedValue(undefined) };

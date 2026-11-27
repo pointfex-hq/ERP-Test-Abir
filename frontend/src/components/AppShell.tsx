@@ -51,21 +51,6 @@ const NAV_ITEMS: NavItem[] = [
     requiredAnyPermissions: [PERMISSIONS.PEOPLE_VIEW],
   },
   {
-    label: 'Roles & Permissions',
-    to: '/roles-permissions',
-    icon: KeyRound,
-    requiredAnyPermissions: [
-      PERMISSIONS.ROLES_VIEW,
-      PERMISSIONS.PERMISSIONS_VIEW,
-    ],
-  },
-  {
-    label: 'Audit Logs',
-    to: '/audit-logs',
-    icon: ClipboardList,
-    requiredAnyPermissions: [PERMISSIONS.AUDIT_LOGS_VIEW],
-  },
-  {
     label: 'Teams',
     to: '/teams',
     icon: UsersRound,
@@ -75,7 +60,16 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Projects',
     to: '/projects',
     icon: Briefcase,
-    isUncompleted: true,
+    requiredAnyPermissions: [PERMISSIONS.PROJECTS_VIEW],
+  },
+  {
+    label: 'Roles & Permissions',
+    to: '/roles-permissions',
+    icon: KeyRound,
+    requiredAnyPermissions: [
+      PERMISSIONS.ROLES_VIEW,
+      PERMISSIONS.PERMISSIONS_VIEW,
+    ],
   },
   {
     label: 'Tasks',
@@ -94,6 +88,12 @@ const NAV_ITEMS: NavItem[] = [
     to: '/reports',
     icon: BarChart3,
     isUncompleted: true,
+  },
+  {
+    label: 'Audit Logs',
+    to: '/audit-logs',
+    icon: ClipboardList,
+    requiredAnyPermissions: [PERMISSIONS.AUDIT_LOGS_VIEW],
   },
   {
     label: 'Profile & Settings',
@@ -137,7 +137,9 @@ export const AppShell: React.FC = () => {
 
   const pageTitle = location.pathname.startsWith('/teams/')
     ? 'Team Details'
-    : ROUTE_TITLES[location.pathname] || 'Pointfex ERP';
+    : location.pathname.startsWith('/projects/')
+      ? 'Project Details'
+      : ROUTE_TITLES[location.pathname] || 'Pointfex ERP';
 
   useEffect(() => {
     setMobileOpen(false);

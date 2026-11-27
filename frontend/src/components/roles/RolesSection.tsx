@@ -340,10 +340,7 @@ export const RolesSection: React.FC<RolesSectionProps> = ({
                         key={perm.id}
                         className="rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-800 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200"
                       >
-                        {perm.name}{' '}
-                        <span className="text-[11px] text-gray-400">
-                          ({perm.slug})
-                        </span>
+                        {perm.name}
                       </span>
                     ))}
                   </div>

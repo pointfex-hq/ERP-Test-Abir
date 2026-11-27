@@ -36,6 +36,8 @@ function getModuleBadgeClass(module: string): string {
       return 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30';
     case 'TEAMS':
       return 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30';
+    case 'PROJECTS':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
     default:
       return 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-[#1A1E26] dark:text-gray-300 dark:border-[#242934]';
   }
@@ -49,7 +51,9 @@ function getActionBadgeClass(action: string): string {
     action.includes('REVOKED') ||
     action === 'DELETE' ||
     action === 'DISSOLVED' ||
-    action === 'MEMBER_REMOVED'
+    action === 'MEMBER_REMOVED' ||
+    action === 'RESOURCE_REMOVED' ||
+    action === 'MILESTONE_DELETED'
   ) {
     return 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30';
   }
@@ -59,7 +63,9 @@ function getActionBadgeClass(action: string): string {
     action.includes('GRANTED') ||
     action.includes('ASSIGNED') ||
     action === 'MEMBER_ADDED' ||
-    action === 'UNDISSOLVED'
+    action === 'UNDISSOLVED' ||
+    action === 'RESOURCE_ADDED' ||
+    action === 'MILESTONE_CREATED'
   ) {
     return 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
   }

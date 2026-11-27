@@ -30,6 +30,16 @@ export const PERMISSIONS = {
   TEAMS_MANAGE_MEMBERS: 'teams.manage_members',
   TEAMS_ASSIGN_PM: 'teams.assign_pm',
   TEAMS_DISSOLVE: 'teams.dissolve',
+
+  PROJECTS_VIEW: 'projects.view',
+  PROJECTS_CREATE: 'projects.create',
+  PROJECTS_UPDATE: 'projects.update',
+  PROJECTS_DELETE: 'projects.delete',
+  PROJECTS_ASSIGN_TEAM: 'projects.assign_team',
+  PROJECTS_CHANGE_STATUS: 'projects.change_status',
+  PROJECTS_MANAGE_RESOURCES: 'projects.manage_resources',
+  PROJECTS_MANAGE_MILESTONES: 'projects.manage_milestones',
+  PROJECTS_VIEW_HISTORY: 'projects.view_history',
 } as const;
 
 export type Permission = string;
@@ -278,4 +288,136 @@ export interface PaginatedTeamsResponse {
   data: TeamSummary[];
   meta: PaginationMeta;
   stats: TeamStats;
+}
+
+export type ProjectStatus = 'ACTIVE' | 'ARCHIVED';
+
+export type ProjectResourceType =
+  | 'GITHUB_REPOSITORY'
+  | 'LIVE_DEMO'
+  | 'SRS_DOCUMENT'
+  | 'PROJECT_CHARTER'
+  | 'FIGMA_DESIGN'
+  | 'OTHER';
+
+export type ProjectMilestoneStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+
+export interface ProjectTeamSnapshotMember {
+  id: number;
+  userId: number | null;
+  memberName: string;
+  memberEmail: string;
+  memberRole: string;
+  memberProfilePicture: string | null;
+  createdAt: string;
+}
+
+export interface ProjectTeamSnapshot {
+  id: number;
+  teamId: number | null;
+  teamName: string;
+  pmId: number | null;
+  pmName: string;
+  pmEmail: string | null;
+  pmProfilePicture: string | null;
+  teamCurrentStatus?: string | null;
+  createdAt: string;
+  members: ProjectTeamSnapshotMember[];
+}
+
+export interface ProjectResource {
+  id: number;
+  projectId: number;
+  resourceType: ProjectResourceType;
+  displayName: string;
+  url: string;
+  description: string | null;
+  createdBy: TeamActorSummary | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectMilestone {
+  id: number;
+  projectId: number;
+  title: string;
+  description: string | null;
+  dueDate: string;
+  status: ProjectMilestoneStatus;
+  completedAt: string | null;
+  isOverdue: boolean;
+  createdBy: TeamActorSummary | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectSummary {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  status: ProjectStatus;
+  teamId: number | null;
+  teamName: string | null;
+  pmName: string | null;
+  pmEmail: string | null;
+  pmProfilePicture: string | null;
+  myRole?: 'PM' | 'MEMBER' | null;
+  startDate: string | null;
+  deadline: string | null;
+  archivedAt: string | null;
+  isOverdue: boolean;
+  hasSnapshot: boolean;
+  resourceCount: number;
+  milestoneCount: number;
+  createdBy: TeamActorSummary | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  teamSnapshot: ProjectTeamSnapshot | null;
+  resources: ProjectResource[];
+  milestones: ProjectMilestone[];
+}
+
+export interface ProjectOverviewStats {
+  totalProjects: number;
+  activeProjects: number;
+  archivedProjects: number;
+  overdueProjects: number;
+  myProjectsCount?: number;
+}
+
+export interface PaginatedProjectsResponse {
+  data: ProjectSummary[];
+  meta: PaginationMeta;
+  stats: ProjectOverviewStats;
+}
+
+export interface AssignableTeam {
+  id: number;
+  name: string;
+  description: string | null;
+  status: string;
+  pm: {
+    id: number;
+    fullName: string;
+    email: string;
+    profilePicture: string | null;
+    role: string;
+  };
+  members: Array<{
+    id: number;
+    fullName: string;
+    email: string;
+    profilePicture: string | null;
+    role: string;
+  }>;
+  isOccupied: boolean;
+  currentProject: {
+    id: number;
+    name: string;
+    status: ProjectStatus;
+  } | null;
 }

@@ -205,6 +205,59 @@ const INITIAL_MODULES: ModuleSeed[] = [
       },
     ],
   },
+  {
+    name: 'Projects',
+    slug: 'projects',
+    description:
+      'Manage company projects, team assignments, historical team snapshots, resources, and milestones.',
+    permissions: [
+      {
+        name: 'View Projects',
+        slug: 'projects.view',
+        description: 'View projects directory, assigned teams, and project details.',
+      },
+      {
+        name: 'Create Projects',
+        slug: 'projects.create',
+        description: 'Create new software projects and configure timelines and links.',
+      },
+      {
+        name: 'Edit Projects',
+        slug: 'projects.update',
+        description: 'Edit project name, description, and timelines.',
+      },
+      {
+        name: 'Delete Projects',
+        slug: 'projects.delete',
+        description: 'Permanently delete active projects that are no longer needed.',
+      },
+      {
+        name: 'Assign Project Team',
+        slug: 'projects.assign_team',
+        description: 'Assign an active available team to a project and record its historical snapshot.',
+      },
+      {
+        name: 'Archive Projects',
+        slug: 'projects.change_status',
+        description: 'Archive completed projects (releasing the team) or restore archived projects.',
+      },
+      {
+        name: 'Manage Project Resources',
+        slug: 'projects.manage_resources',
+        description: 'Add, update, and remove external links and documentation resources on projects.',
+      },
+      {
+        name: 'Manage Project Milestones',
+        slug: 'projects.manage_milestones',
+        description: 'Create, update, complete, and remove high-level project milestones.',
+      },
+      {
+        name: 'View Project History',
+        slug: 'projects.view_history',
+        description: 'View preserved historical team snapshots and project audit activity.',
+      },
+    ],
+  },
 ];
 
 async function main() {
@@ -346,11 +399,17 @@ async function main() {
         'teams.view',
         'teams.update',
         'teams.manage_members',
+        'projects.view',
+        'projects.update',
+        'projects.change_status',
+        'projects.manage_resources',
+        'projects.manage_milestones',
+        'projects.view_history',
       ],
     },
     {
       roleName: 'Developer',
-      slugs: ['teams.view'],
+      slugs: ['teams.view', 'projects.view', 'projects.view_history'],
     },
   ];
 
@@ -360,12 +419,34 @@ async function main() {
     const existingCount = await prisma.rolePermission.count({
       where: { roleId: role.id },
     });
+    const existingProjectCount = await prisma.rolePermission.count({
+      where: {
+        roleId: role.id,
+        permission: { slug: { startsWith: 'projects.' } },
+      },
+    });
     if (existingCount === 0) {
       for (const slug of def.slugs) {
         const permId = permissionBySlug.get(slug);
         if (!permId) continue;
-        await prisma.rolePermission.create({
-          data: { roleId: role.id, permissionId: permId },
+        await prisma.rolePermission.upsert({
+          where: {
+            roleId_permissionId: { roleId: role.id, permissionId: permId },
+          },
+          update: {},
+          create: { roleId: role.id, permissionId: permId },
+        });
+      }
+    } else if (existingProjectCount === 0) {
+      for (const slug of def.slugs.filter((s) => s.startsWith('projects.'))) {
+        const permId = permissionBySlug.get(slug);
+        if (!permId) continue;
+        await prisma.rolePermission.upsert({
+          where: {
+            roleId_permissionId: { roleId: role.id, permissionId: permId },
+          },
+          update: {},
+          create: { roleId: role.id, permissionId: permId },
         });
       }
     }
@@ -520,6 +601,240 @@ async function main() {
     console.log(
       `Seeded ${createdDemoTeamCount} Bangladesh-relevant demo team(s).`,
     );
+  }
+
+  // 7. Seed modest Bangladesh-relevant demo projects (only when projects table is empty)
+  const existingProjectsCount = await prisma.project.count();
+  if (existingProjectsCount === 0) {
+    const demoTeamsWithDetails = await prisma.team.findMany({
+      where: {
+        name: {
+          in: [
+            'DhakaPay FinTech Squad',
+            'Padma Logistics Portal',
+            'Sylhet E-Gov Pilot',
+          ],
+        },
+      },
+      include: {
+        pm: { include: { role: true } },
+        members: { include: { user: { include: { role: true } } } },
+      },
+    });
+    const teamByName = new Map(demoTeamsWithDetails.map((t) => [t.name, t]));
+
+    const teamDhakaPay = teamByName.get('DhakaPay FinTech Squad');
+    const teamPadma = teamByName.get('Padma Logistics Portal');
+    const teamSylhet = teamByName.get('Sylhet E-Gov Pilot');
+
+    const createProjectWithSnapshot = async (input: {
+      name: string;
+      slug: string;
+      description: string;
+      status: 'ACTIVE' | 'ARCHIVED';
+      team?: typeof teamDhakaPay;
+      startDate?: Date;
+      deadline?: Date;
+      archivedAt?: Date | null;
+      resources: Array<{
+        resourceType: string;
+        displayName: string;
+        url: string;
+        description: string;
+      }>;
+      milestones: Array<{
+        title: string;
+        description: string;
+        dueDate: Date;
+        status: string;
+        completedAt?: Date | null;
+      }>;
+    }) => {
+      const proj = await prisma.project.create({
+        data: {
+          name: input.name,
+          slug: input.slug,
+          description: input.description,
+          status: input.status,
+          teamId: input.team?.id ?? null,
+          startDate: input.startDate ?? null,
+          deadline: input.deadline ?? null,
+          archivedAt: input.archivedAt ?? null,
+          createdById: ceoUser?.id ?? null,
+        },
+      });
+
+      if (input.team) {
+        await prisma.projectTeamSnapshot.create({
+          data: {
+            projectId: proj.id,
+            teamId: input.team.id,
+            teamName: input.team.name,
+            pmId: input.team.pm.id,
+            pmName: input.team.pm.fullName,
+            pmEmail: input.team.pm.email,
+            pmProfilePicture: input.team.pm.profilePicture,
+          },
+        });
+
+        if (input.team.members.length > 0) {
+          await prisma.projectTeamMember.createMany({
+            data: input.team.members.map((m) => ({
+              projectId: proj.id,
+              userId: m.user.id,
+              memberName: m.user.fullName,
+              memberEmail: m.user.email,
+              memberRole: m.user.role.name,
+              memberProfilePicture: m.user.profilePicture,
+            })),
+          });
+        }
+      }
+
+      if (input.resources.length > 0) {
+        await prisma.projectResource.createMany({
+          data: input.resources.map((r) => ({
+            projectId: proj.id,
+            resourceType: r.resourceType,
+            displayName: r.displayName,
+            url: r.url,
+            description: r.description,
+            createdById: ceoUser?.id ?? null,
+          })),
+        });
+      }
+
+      if (input.milestones.length > 0) {
+        await prisma.projectMilestone.createMany({
+          data: input.milestones.map((ms) => ({
+            projectId: proj.id,
+            title: ms.title,
+            description: ms.description,
+            dueDate: ms.dueDate,
+            status: ms.status,
+            completedAt: ms.completedAt ?? null,
+            createdById: ceoUser?.id ?? null,
+          })),
+        });
+      }
+    };
+
+    await createProjectWithSnapshot({
+      name: 'DhakaPay Merchant Gateway v2',
+      slug: 'dhakapay-merchant-gateway-v2',
+      description:
+        'QR merchant checkout, bKash/Nagad settlement reconciliation, and real-time merchant dashboard.',
+      status: 'ACTIVE',
+      team: teamDhakaPay,
+      startDate: new Date('2026-11-01T00:00:00Z'),
+      deadline: new Date('2026-12-10T23:59:59Z'),
+      resources: [
+        {
+          resourceType: 'GITHUB_REPOSITORY',
+          displayName: 'Gateway API & Settlement Service',
+          url: 'https://github.com/pointfex-hq/dhakapay-gateway-api',
+          description: 'NestJS payment settlement backend repository.',
+        },
+        {
+          resourceType: 'FIGMA_DESIGN',
+          displayName: 'Merchant Portal UI Kit',
+          url: 'https://www.figma.com/file/dhakapay-merchant-ui',
+          description: 'Approved Figma screens for Bangla & English merchant flows.',
+        },
+      ],
+      milestones: [
+        {
+          title: 'Requirement Analysis & Compliance Sign-off',
+          description: 'Finalize Bangladesh Bank settlement rules and API contract.',
+          dueDate: new Date('2026-11-12T00:00:00Z'),
+          status: 'COMPLETED',
+          completedAt: new Date('2026-11-11T16:30:00Z'),
+        },
+        {
+          title: 'Core Settlement Engine & Webhook Verification',
+          description: 'Implement idempotent payout webhooks and ledger checks.',
+          dueDate: new Date('2026-12-02T00:00:00Z'),
+          status: 'IN_PROGRESS',
+        },
+      ],
+    });
+
+    await createProjectWithSnapshot({
+      name: 'Padma Cargo Dispatch Portal',
+      slug: 'padma-cargo-dispatch-portal',
+      description:
+        'Inter-district parcel tracking, Dhaka-Chattogram hub manifests, and fleet scheduling.',
+      status: 'ACTIVE',
+      team: teamPadma,
+      startDate: new Date('2026-11-20T00:00:00Z'),
+      deadline: new Date('2027-01-15T23:59:59Z'),
+      resources: [
+        {
+          resourceType: 'SRS_DOCUMENT',
+          displayName: 'Padma Logistics SRS v1.1',
+          url: 'https://docs.pointfex.com.bd/srs/padma-logistics',
+          description: 'Functional specification and route manifest schemas.',
+        },
+      ],
+      milestones: [
+        {
+          title: 'Hub Routing & UI/UX Architecture',
+          description: 'Design dispatch views for 64-district hub coordinators.',
+          dueDate: new Date('2026-12-08T00:00:00Z'),
+          status: 'IN_PROGRESS',
+        },
+      ],
+    });
+
+    await createProjectWithSnapshot({
+      name: 'Sylhet Smart Citizen Portal',
+      slug: 'sylhet-smart-citizen-portal',
+      description:
+        'Pro-bono municipal citizen feedback & trade license status tracker pilot.',
+      status: 'ARCHIVED',
+      team: teamSylhet,
+      startDate: new Date('2026-08-01T00:00:00Z'),
+      deadline: new Date('2026-10-12T23:59:59Z'),
+      archivedAt: new Date('2026-10-10T14:00:00Z'),
+      resources: [
+        {
+          resourceType: 'LIVE_DEMO',
+          displayName: 'Sylhet Pilot Live Portal',
+          url: 'https://sylhet-pilot.pointfex.com.bd',
+          description: 'Public civic pilot deployment.',
+        },
+      ],
+      milestones: [
+        {
+          title: 'Final UAT & Municipal Handover',
+          description: 'Verified deployment with Sylhet civic team.',
+          dueDate: new Date('2026-10-10T00:00:00Z'),
+          status: 'COMPLETED',
+          completedAt: new Date('2026-10-10T14:00:00Z'),
+        },
+      ],
+    });
+
+    await createProjectWithSnapshot({
+      name: 'Pointfex Internal HR & Payroll Core',
+      slug: 'pointfex-internal-hr-payroll-core',
+      description:
+        'Internal ERP module specification for upcoming employee payroll and leave management.',
+      status: 'ACTIVE',
+      startDate: new Date('2026-12-15T00:00:00Z'),
+      deadline: new Date('2027-02-28T23:59:59Z'),
+      resources: [
+        {
+          resourceType: 'PROJECT_CHARTER',
+          displayName: 'Internal ERP Phase Charter',
+          url: 'https://docs.pointfex.com.bd/charter/hr-payroll-core',
+          description: 'Product roadmap and scope definition.',
+        },
+      ],
+      milestones: [],
+    });
+
+    console.log('Seeded 4 Bangladesh-relevant demo projects.');
   }
 }
 

@@ -43,6 +43,11 @@ model User {
   createdTeams           Team[]           @relation("TeamCreator")
   teamMemberships        TeamMember[]     @relation("TeamMemberUser")
   addedTeamMembers       TeamMember[]     @relation("TeamMemberAddedBy")
+  createdProjects        Project[]        @relation("ProjectCreator")
+  projectTeamSnapshotsPm ProjectTeamSnapshot[] @relation("ProjectSnapshotPM")
+  projectSnapshotMembers ProjectTeamMember[]   @relation("ProjectSnapshotMember")
+  createdResources       ProjectResource[]     @relation("ProjectResourceCreator")
+  createdMilestones      ProjectMilestone[]    @relation("ProjectMilestoneCreator")
 
   @@index([roleId], map: "idx_users_role_id")
   @@index([status], map: "idx_users_status")
@@ -151,9 +156,11 @@ model Team {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  pm        User         @relation("TeamPM", fields: [pmId], references: [id], onDelete: Restrict)
-  createdBy User?        @relation("TeamCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  members   TeamMember[]
+  pm                   User                  @relation("TeamPM", fields: [pmId], references: [id], onDelete: Restrict)
+  createdBy            User?                 @relation("TeamCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  members              TeamMember[]
+  projects             Project[]
+  projectTeamSnapshots ProjectTeamSnapshot[]
 
   @@index([pmId], map: "idx_teams_pm_id")
   @@index([status], map: "idx_teams_status")
@@ -176,4 +183,110 @@ model TeamMember {
   @@index([teamId], map: "idx_team_members_team_id")
   @@index([userId], map: "idx_team_members_user_id")
   @@map("team_members")
+}
+
+model Project {
+  id          BigInt    @id @default(autoincrement())
+  name        String    @db.VarChar(160)
+  slug        String    @unique @db.VarChar(180)
+  description String?   @db.Text
+  status      String    @default("ACTIVE") @db.VarChar(20)
+  teamId      BigInt?   @map("team_id")
+  startDate   DateTime? @map("start_date") @db.Timestamptz(3)
+  deadline    DateTime? @db.Timestamptz(3)
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdById BigInt?   @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  team            Team?                @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  createdBy       User?                @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  teamSnapshot    ProjectTeamSnapshot?
+  snapshotMembers ProjectTeamMember[]
+  resources       ProjectResource[]
+  milestones      ProjectMilestone[]
+
+  @@index([name], map: "idx_projects_name")
+  @@index([status], map: "idx_projects_status")
+  @@index([teamId], map: "idx_projects_team_id")
+  @@index([deadline], map: "idx_projects_deadline")
+  @@index([createdAt], map: "idx_projects_created_at")
+  @@map("projects")
+}
+
+model ProjectTeamSnapshot {
+  id               BigInt   @id @default(autoincrement())
+  projectId        BigInt   @unique @map("project_id")
+  teamId           BigInt?  @map("team_id")
+  teamName         String   @map("team_name") @db.VarChar(120)
+  pmId             BigInt?  @map("pm_id")
+  pmName           String   @map("pm_name") @db.VarChar(100)
+  pmEmail          String?  @map("pm_email") @db.VarChar(150)
+  pmProfilePicture String?  @map("pm_profile_picture") @db.VarChar(500)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  team    Team?   @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  pm      User?   @relation("ProjectSnapshotPM", fields: [pmId], references: [id], onDelete: SetNull)
+
+  @@index([teamId], map: "idx_project_team_snapshots_team_id")
+  @@map("project_team_snapshots")
+}
+
+model ProjectTeamMember {
+  id                   BigInt   @id @default(autoincrement())
+  projectId            BigInt   @map("project_id")
+  userId               BigInt?  @map("user_id")
+  memberName           String   @map("member_name") @db.VarChar(100)
+  memberEmail          String   @map("member_email") @db.VarChar(150)
+  memberRole           String   @map("member_role") @db.VarChar(100)
+  memberProfilePicture String?  @map("member_profile_picture") @db.VarChar(500)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User?   @relation("ProjectSnapshotMember", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([projectId], map: "idx_project_team_members_project_id")
+  @@index([userId], map: "idx_project_team_members_user_id")
+  @@map("project_team_members")
+}
+
+model ProjectResource {
+  id           BigInt   @id @default(autoincrement())
+  projectId    BigInt   @map("project_id")
+  resourceType String   @map("resource_type") @db.VarChar(40)
+  displayName  String   @map("display_name") @db.VarChar(160)
+  url          String   @db.VarChar(1000)
+  description  String?  @db.Text
+  createdById  BigInt?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation("ProjectResourceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([projectId], map: "idx_project_resources_project_id")
+  @@index([resourceType], map: "idx_project_resources_type")
+  @@map("project_resources")
+}
+
+model ProjectMilestone {
+  id          BigInt    @id @default(autoincrement())
+  projectId   BigInt    @map("project_id")
+  title       String    @db.VarChar(160)
+  description String?   @db.Text
+  dueDate     DateTime  @map("due_date") @db.Timestamptz(3)
+  status      String    @default("PENDING") @db.VarChar(20)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
+  createdById BigInt?   @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation("ProjectMilestoneCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([projectId], map: "idx_project_milestones_project_id")
+  @@index([status], map: "idx_project_milestones_status")
+  @@index([dueDate], map: "idx_project_milestones_due_date")
+  @@map("project_milestones")
 }

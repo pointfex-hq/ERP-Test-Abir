@@ -80,6 +80,7 @@ type TeamWithSummaryRelations = Team & {
   createdBy?: Pick<User, 'id' | 'fullName'> | null;
   _count?: { members: number };
   members?: Array<{ userId: bigint }>;
+  projects?: Array<{ id: bigint; name: string; status: string }>;
 };
 
 export class TeamResponseDto {
@@ -114,6 +115,8 @@ export class TeamResponseDto {
       }
     }
 
+    const activeProj = team.projects?.[0] ?? null;
+
     return {
       id: Number(team.id),
       name: team.name,
@@ -123,8 +126,13 @@ export class TeamResponseDto {
       pm: TeamUserSummaryDto.fromEntity(team.pm),
       memberCount: team._count?.members ?? team.members?.length ?? 0,
       ...(myRole !== undefined ? { myRole } : {}),
-      // Integration point for future Projects module (one active project per team)
-      currentProject: null,
+      currentProject: activeProj
+        ? {
+            id: Number(activeProj.id),
+            name: activeProj.name,
+            status: activeProj.status,
+          }
+        : null,
       createdBy: team.createdBy
         ? {
             id: Number(team.createdBy.id),

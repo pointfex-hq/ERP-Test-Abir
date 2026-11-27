@@ -45,6 +45,17 @@ const TEAM_SUMMARY_INCLUDE = {
       members: true,
     },
   },
+  projects: {
+    where: {
+      status: 'ACTIVE',
+    },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+    },
+    take: 1,
+  },
 } satisfies Prisma.TeamInclude;
 
 const TEAM_DETAIL_INCLUDE = {
@@ -58,6 +69,17 @@ const TEAM_DETAIL_INCLUDE = {
       id: true,
       fullName: true,
     },
+  },
+  projects: {
+    where: {
+      status: 'ACTIVE',
+    },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+    },
+    take: 1,
   },
   members: {
     orderBy: {
@@ -88,22 +110,28 @@ export class TeamsService {
   ) {}
 
   /**
-   * Future integration hook for the Projects module:
-   * returns true when a team currently has an active assigned project.
-   * One team can work on at most one active project at a time and cannot
-   * be dissolved while an active project exists.
+   * Returns true when a team currently has an active assigned project.
+   * A team cannot be dissolved while an active project exists.
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  async hasActiveProject(_teamId: bigint): Promise<boolean> {
-    return false;
+  async hasActiveProject(teamId: bigint): Promise<boolean> {
+    const activeCount = await this.prisma.project.count({
+      where: {
+        teamId,
+        status: 'ACTIVE',
+      },
+    });
+    return activeCount > 0;
   }
 
   /**
-   * Future integration hook for the Projects module:
-   * returns true when a team is referenced by any active or historical project.
+   * Returns true when a team is referenced by any active or historical project.
    */
   async hasProjectReferences(teamId: bigint): Promise<boolean> {
-    return this.hasActiveProject(teamId);
+    const [projectCount, snapshotCount] = await Promise.all([
+      this.prisma.project.count({ where: { teamId } }),
+      this.prisma.projectTeamSnapshot.count({ where: { teamId } }),
+    ]);
+    return projectCount > 0 || snapshotCount > 0;
   }
 
   private async validateProjectManager(

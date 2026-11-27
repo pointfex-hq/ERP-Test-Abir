@@ -26,6 +26,16 @@ export const PERMISSIONS = {
   TEAMS_MANAGE_MEMBERS: 'teams.manage_members',
   TEAMS_ASSIGN_PM: 'teams.assign_pm',
   TEAMS_DISSOLVE: 'teams.dissolve',
+
+  PROJECTS_VIEW: 'projects.view',
+  PROJECTS_CREATE: 'projects.create',
+  PROJECTS_UPDATE: 'projects.update',
+  PROJECTS_DELETE: 'projects.delete',
+  PROJECTS_ASSIGN_TEAM: 'projects.assign_team',
+  PROJECTS_CHANGE_STATUS: 'projects.change_status',
+  PROJECTS_MANAGE_RESOURCES: 'projects.manage_resources',
+  PROJECTS_MANAGE_MILESTONES: 'projects.manage_milestones',
+  PROJECTS_VIEW_HISTORY: 'projects.view_history',
 } as const;
 
 export type PermissionSlug = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

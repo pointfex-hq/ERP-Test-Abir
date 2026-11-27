@@ -11,6 +11,7 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { RolesModule } from './roles/roles.module';
 import { TeamsModule } from './teams/teams.module';
+import { ProjectsModule } from './projects/projects.module';
 
 const resolvedEnvFile =
   process.env.ENV_FILE ||
@@ -33,6 +34,7 @@ const resolvedEnvFile =
     UsersModule,
     RolesModule,
     TeamsModule,
+    ProjectsModule,
   ],
 })
 export class AppModule {}

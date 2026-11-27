@@ -115,7 +115,7 @@ export const GrantIndividualPermissionModal: React.FC<
       isOpen={Boolean(permission)}
       onClose={onClose}
       title="Grant Individual Permission"
-      subtitle={`Assign "${permission.name}" (${permission.slug}) directly to a company member.`}
+      subtitle={`Assign "${permission.name}" directly to a company member.`}
       maxWidthClass="max-w-lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
