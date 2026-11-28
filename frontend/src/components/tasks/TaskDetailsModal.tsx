@@ -48,6 +48,7 @@ import {
   ReviewTaskModal,
   SubmitReviewModal,
 } from './TaskActionModals';
+import { TaskPerformancePanel } from '../performance/TaskPerformancePanel';
 
 interface TaskDetailsModalProps {
   taskId: number | null;
@@ -597,6 +598,16 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   </p>
                 </div>
               )}
+
+              {/* Performance Weight, XP & Evaluations */}
+              <TaskPerformancePanel
+                taskId={task.id}
+                taskStatus={task.status}
+                onUpdated={() => {
+                  void loadTask();
+                  onTaskChanged();
+                }}
+              />
 
               {/* Attachments & Links */}
               <div className="border-t border-gray-100 pt-4 dark:border-[#242934]">

@@ -15,6 +15,8 @@ import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectDetailsPage } from './pages/ProjectDetailsPage';
 import { TasksPage } from './pages/TasksPage';
 import { TaskDetailsPage } from './pages/TaskDetailsPage';
+import { PerformancePage } from './pages/PerformancePage';
+import { PerformanceDetailsPage } from './pages/PerformanceDetailsPage';
 import { PERMISSIONS } from './types';
 import { hasAnyPermission, hasPermission } from './utils/permissions';
 
@@ -110,6 +112,11 @@ export const App: React.FC = () => {
               <Route path="projects/:id" element={<ProjectDetailsPage />} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="tasks/:id" element={<TaskDetailsPage />} />
+              <Route path="performance" element={<PerformancePage />} />
+              <Route
+                path="performance/details"
+                element={<PerformanceDetailsPage />}
+              />
               <Route
                 path="finance"
                 element={

@@ -32,6 +32,7 @@ model User {
   roleId         BigInt   @map("role_id")
   status         String   @default("ACTIVE") @db.VarChar(20)
   isProtected    Boolean  @default(false) @map("is_protected")
+  xpBalance      Int      @default(0) @map("xp_balance")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
@@ -53,6 +54,24 @@ model User {
   taskAssignmentHistory  TaskAssignment[]      @relation("TaskAssignedTo")
   taskComments           TaskComment[]         @relation("TaskCommentAuthor")
   taskAttachments        TaskAttachment[]      @relation("TaskAttachmentUploader")
+
+  proposedTaskWeights          TaskWeight[]                @relation("TaskWeightProposer")
+  reviewedTaskWeights          TaskWeight[]                @relation("TaskWeightReviewer")
+  taskWeightHistories          TaskWeightHistory[]         @relation("TaskWeightHistoryActor")
+  taskSatisfactionSummaries    TaskSatisfactionSummary[]   @relation("TaskSatisfactionEmployee")
+  submittedPmEvaluations       TaskSatisfactionSummary[]   @relation("TaskSatisfactionPmSubmitter")
+  evaluatorScores              TaskEvaluatorScore[]        @relation("TaskEvaluatorUser")
+  approvedEvaluatorScores      TaskEvaluatorScore[]        @relation("TaskEvaluatorApprover")
+  xpTransactions               XpTransaction[]             @relation("XpTransactionUser")
+  authorizedXpTransactions     XpTransaction[]             @relation("XpTransactionAuthorizer")
+  squadWeeklyKpis              SquadWeeklyKpi[]
+  employeeWeeklyKpis           EmployeeWeeklyKpi[]
+  disciplinaryActions          DisciplinaryAction[]        @relation("DisciplinaryEmployee")
+  authorizedDisciplinaryActions DisciplinaryAction[]       @relation("DisciplinaryAuthorizer")
+  executiveEvaluationsReceived ExecutiveWeeklyEvaluation[] @relation("ExecutiveEvalTarget")
+  executiveEvaluationsGiven    ExecutiveWeeklyEvaluation[] @relation("ExecutiveEvalEvaluator")
+  kpiHistoryEntries            KpiHistoryEntry[]           @relation("KpiHistoryEmployee")
+  authorizedKpiHistories       KpiHistoryEntry[]           @relation("KpiHistoryAuthorizer")
 
   @@index([roleId], map: "idx_users_role_id")
   @@index([status], map: "idx_users_status")
@@ -169,6 +188,9 @@ model Team {
   members              TeamMember[]
   projects             Project[]
   projectTeamSnapshots ProjectTeamSnapshot[]
+  taskSatisfactionSummaries TaskSatisfactionSummary[]
+  squadWeeklyKpis      SquadWeeklyKpi[]
+  kpiHistoryEntries    KpiHistoryEntry[]
 
   @@index([pmId], map: "idx_teams_pm_id")
   @@index([status], map: "idx_teams_status")
@@ -215,6 +237,7 @@ model Project {
   milestones      ProjectMilestone[]
   tasks           Task[]
   scopedPermissions UserPermission[] @relation("ProjectScopedPermissions")
+  taskSatisfactionSummaries TaskSatisfactionSummary[]
 
   @@index([name], map: "idx_projects_name")
   @@index([status], map: "idx_projects_status")
@@ -302,28 +325,37 @@ model ProjectMilestone {
 }
 
 model Task {
-  id           BigInt    @id @default(autoincrement())
-  taskNumber   String    @unique @map("task_number") @db.VarChar(30)
-  title        String    @db.VarChar(200)
-  description  String?   @db.Text
-  projectId    BigInt?   @map("project_id")
-  assignedToId BigInt    @map("assigned_to")
-  priority     String    @default("MEDIUM") @db.VarChar(20)
-  status       String    @default("TODO") @db.VarChar(20)
-  deadline     DateTime? @db.Timestamptz(3)
-  completedAt  DateTime? @map("completed_at") @db.Timestamptz(3)
-  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               BigInt    @id @default(autoincrement())
+  taskNumber       String    @unique @map("task_number") @db.VarChar(30)
+  title            String    @db.VarChar(200)
+  description      String?   @db.Text
+  projectId        BigInt?   @map("project_id")
+  assignedToId     BigInt    @map("assigned_to")
+  assignedPeriodId BigInt?   @map("assigned_period_id")
+  priority         String    @default("MEDIUM") @db.VarChar(20)
+  status           String    @default("TODO") @db.VarChar(20)
+  deadline         DateTime? @db.Timestamptz(3)
+  completedAt      DateTime? @map("completed_at") @db.Timestamptz(3)
+  cancelledAt      DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  project     Project?         @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  assignedTo  User             @relation("TaskCurrentAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
-  assignments TaskAssignment[]
-  comments    TaskComment[]
-  attachments TaskAttachment[]
+  project             Project?                 @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  assignedTo          User                     @relation("TaskCurrentAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  assignedPeriod      EvaluationPeriod?        @relation("TaskAssignedPeriod", fields: [assignedPeriodId], references: [id], onDelete: SetNull)
+  assignments         TaskAssignment[]
+  comments            TaskComment[]
+  attachments         TaskAttachment[]
+  taskWeight          TaskWeight?
+  weightHistory       TaskWeightHistory[]
+  satisfactionSummary TaskSatisfactionSummary?
+  evaluatorScores     TaskEvaluatorScore[]
+  xpTransactions      XpTransaction[]
+  kpiHistoryEntries   KpiHistoryEntry[]
 
   @@index([projectId], map: "idx_tasks_project_id")
   @@index([assignedToId], map: "idx_tasks_assigned_to")
+  @@index([assignedPeriodId], map: "idx_tasks_assigned_period_id")
   @@index([status], map: "idx_tasks_status")
   @@index([priority], map: "idx_tasks_priority")
   @@index([deadline], map: "idx_tasks_deadline")
@@ -383,4 +415,255 @@ model TaskAttachment {
   @@index([taskId], map: "idx_task_attachments_task_id")
   @@index([uploadedById], map: "idx_task_attachments_uploaded_by")
   @@map("task_attachments")
+}
+
+model EvaluationPeriod {
+  id        BigInt   @id @default(autoincrement())
+  periodKey String   @unique @map("period_key") @db.VarChar(30)
+  label     String   @db.VarChar(80)
+  startAt   DateTime @unique @map("start_at") @db.Timestamptz(3)
+  endAt     DateTime @map("end_at") @db.Timestamptz(3)
+  timezone  String   @default("Asia/Dhaka") @db.VarChar(50)
+  status    String   @default("OPEN") @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  assignedTasks             Task[]                       @relation("TaskAssignedPeriod")
+  taskSatisfactionSummaries TaskSatisfactionSummary[]
+  squadWeeklyKpis           SquadWeeklyKpi[]
+  employeeWeeklyKpis        EmployeeWeeklyKpi[]
+  disciplinaryActions       DisciplinaryAction[]
+  executiveEvaluations      ExecutiveWeeklyEvaluation[]
+  kpiHistoryEntries         KpiHistoryEntry[]
+
+  @@index([startAt, endAt], map: "idx_evaluation_periods_bounds")
+  @@map("evaluation_periods")
+}
+
+model TaskWeight {
+  id             BigInt    @id @default(autoincrement())
+  taskId         BigInt    @unique @map("task_id")
+  category       String    @db.VarChar(20)
+  proposedWeight Float     @map("proposed_weight")
+  approvedWeight Float?    @map("approved_weight")
+  status         String    @default("PENDING") @db.VarChar(20)
+  proposedById   BigInt?   @map("proposed_by")
+  reviewedById   BigInt?   @map("reviewed_by")
+  reviewedAt     DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote     String?   @map("review_note") @db.VarChar(500)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  task       Task                @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  proposedBy User?               @relation("TaskWeightProposer", fields: [proposedById], references: [id], onDelete: SetNull)
+  reviewedBy User?               @relation("TaskWeightReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  history    TaskWeightHistory[]
+
+  @@index([status], map: "idx_task_weights_status")
+  @@map("task_weights")
+}
+
+model TaskWeightHistory {
+  id             BigInt   @id @default(autoincrement())
+  taskWeightId   BigInt   @map("task_weight_id")
+  taskId         BigInt   @map("task_id")
+  action         String   @db.VarChar(30)
+  category       String   @db.VarChar(20)
+  proposedWeight Float    @map("proposed_weight")
+  approvedWeight Float?   @map("approved_weight")
+  status         String   @db.VarChar(20)
+  actorId        BigInt?  @map("actor_id")
+  note           String?  @db.VarChar(500)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  taskWeight TaskWeight @relation(fields: [taskWeightId], references: [id], onDelete: Cascade)
+  task       Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actor      User?      @relation("TaskWeightHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([taskId], map: "idx_task_weight_history_task_id")
+  @@index([taskWeightId], map: "idx_task_weight_history_weight_id")
+  @@map("task_weight_history")
+}
+
+model XpTransaction {
+  id               BigInt   @id @default(autoincrement())
+  userId           BigInt   @map("user_id")
+  taskId           BigInt   @map("task_id")
+  transactionType  String   @map("transaction_type") @db.VarChar(40)
+  xpDelta          Int      @map("xp_delta")
+  previousBalance  Int      @map("previous_balance")
+  newBalance       Int      @map("new_balance")
+  previousWeight   Float?   @map("previous_weight")
+  newWeight        Float?   @map("new_weight")
+  authorizedById   BigInt?  @map("authorized_by")
+  referenceNote    String?  @map("reference_note") @db.VarChar(500)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user         User  @relation("XpTransactionUser", fields: [userId], references: [id], onDelete: Cascade)
+  task         Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorizedBy User? @relation("XpTransactionAuthorizer", fields: [authorizedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt], map: "idx_xp_transactions_user_created")
+  @@index([taskId], map: "idx_xp_transactions_task_id")
+  @@map("xp_transactions")
+}
+
+model TaskSatisfactionSummary {
+  id                 BigInt    @id @default(autoincrement())
+  taskId             BigInt    @unique @map("task_id")
+  employeeId         BigInt    @map("employee_id")
+  projectId          BigInt?   @map("project_id")
+  teamId             BigInt?   @map("team_id")
+  evaluationPeriodId BigInt    @map("evaluation_period_id")
+  pmScore            Float?    @map("pm_score")
+  officialScore      Float?    @map("official_score")
+  ceoDeduction       Float     @default(0) @map("ceo_deduction")
+  ceoDeductionNote   String?   @map("ceo_deduction_note") @db.VarChar(500)
+  status             String    @default("PENDING") @db.VarChar(20)
+  pmSubmittedById    BigInt?   @map("pm_submitted_by")
+  pmSubmittedAt      DateTime? @map("pm_submitted_at") @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  task             Task                 @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  employee         User                 @relation("TaskSatisfactionEmployee", fields: [employeeId], references: [id], onDelete: Cascade)
+  project          Project?             @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  team             Team?                @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  evaluationPeriod EvaluationPeriod     @relation(fields: [evaluationPeriodId], references: [id], onDelete: Restrict)
+  pmSubmittedBy    User?                @relation("TaskSatisfactionPmSubmitter", fields: [pmSubmittedById], references: [id], onDelete: SetNull)
+  evaluatorScores  TaskEvaluatorScore[]
+
+  @@index([employeeId, evaluationPeriodId], map: "idx_task_satisfaction_emp_period")
+  @@index([teamId, evaluationPeriodId], map: "idx_task_satisfaction_team_period")
+  @@map("task_satisfaction_summaries")
+}
+
+model TaskEvaluatorScore {
+  id             BigInt    @id @default(autoincrement())
+  summaryId      BigInt    @map("summary_id")
+  taskId         BigInt    @map("task_id")
+  component      String    @db.VarChar(20)
+  weight         Float
+  evaluatorId    BigInt?   @map("evaluator_id")
+  score          Float
+  approvalStatus String    @default("PROVISIONAL") @map("approval_status") @db.VarChar(20)
+  submittedAt    DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  approvedById   BigInt?   @map("approved_by")
+  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(3)
+
+  summary    TaskSatisfactionSummary @relation(fields: [summaryId], references: [id], onDelete: Cascade)
+  task       Task                    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  evaluator  User?                   @relation("TaskEvaluatorUser", fields: [evaluatorId], references: [id], onDelete: SetNull)
+  approvedBy User?                   @relation("TaskEvaluatorApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@unique([taskId, component], map: "uq_task_evaluator_component")
+  @@index([summaryId], map: "idx_task_evaluator_scores_summary_id")
+  @@index([component, approvalStatus], map: "idx_task_evaluator_scores_status")
+  @@map("task_evaluator_scores")
+}
+
+model SquadWeeklyKpi {
+  id                 BigInt   @id @default(autoincrement())
+  userId             BigInt   @map("user_id")
+  teamId             BigInt   @map("team_id")
+  evaluationPeriodId BigInt   @map("evaluation_period_id")
+  rawKpi             Float?   @map("raw_kpi")
+  status             String   @db.VarChar(20)
+  completedTaskCount Int      @default(0) @map("completed_task_count")
+  evaluatedTaskCount Int      @default(0) @map("evaluated_task_count")
+  calculatedAt       DateTime @default(now()) @map("calculated_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team             Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  evaluationPeriod EvaluationPeriod @relation(fields: [evaluationPeriodId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, teamId, evaluationPeriodId], map: "uq_squad_weekly_kpi_user_team_period")
+  @@index([evaluationPeriodId], map: "idx_squad_weekly_kpi_period")
+  @@map("squad_weekly_kpis")
+}
+
+model EmployeeWeeklyKpi {
+  id                 BigInt   @id @default(autoincrement())
+  userId             BigInt   @map("user_id")
+  evaluationPeriodId BigInt   @map("evaluation_period_id")
+  preDeductionKpi    Float?   @map("pre_deduction_kpi")
+  deductionTotal     Float    @default(0) @map("deduction_total")
+  finalKpi           Float?   @map("final_kpi")
+  status             String   @db.VarChar(20)
+  calculatedAt       DateTime @default(now()) @map("calculated_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  evaluationPeriod EvaluationPeriod @relation(fields: [evaluationPeriodId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, evaluationPeriodId], map: "uq_employee_weekly_kpi_user_period")
+  @@index([evaluationPeriodId], map: "idx_employee_weekly_kpi_period")
+  @@map("employee_weekly_kpis")
+}
+
+model DisciplinaryAction {
+  id                 BigInt   @id @default(autoincrement())
+  userId             BigInt   @map("user_id")
+  evaluationPeriodId BigInt   @map("evaluation_period_id")
+  deductionPoints    Float    @map("deduction_points")
+  reason             String   @db.VarChar(500)
+  authorizedById     BigInt?  @map("authorized_by")
+  previousKpi        Float    @map("previous_kpi")
+  updatedKpi         Float    @map("updated_kpi")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user             User             @relation("DisciplinaryEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  evaluationPeriod EvaluationPeriod @relation(fields: [evaluationPeriodId], references: [id], onDelete: Restrict)
+  authorizedBy     User?            @relation("DisciplinaryAuthorizer", fields: [authorizedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, evaluationPeriodId], map: "idx_disciplinary_actions_user_period")
+  @@map("disciplinary_actions")
+}
+
+model ExecutiveWeeklyEvaluation {
+  id                 BigInt   @id @default(autoincrement())
+  targetUserId       BigInt   @map("target_user_id")
+  evaluationPeriodId BigInt   @map("evaluation_period_id")
+  component          String   @db.VarChar(20)
+  weight             Float
+  evaluatorId        BigInt?  @map("evaluator_id")
+  score              Float
+  note               String?  @db.VarChar(500)
+  submittedAt        DateTime @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  targetUser       User             @relation("ExecutiveEvalTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  evaluationPeriod EvaluationPeriod @relation(fields: [evaluationPeriodId], references: [id], onDelete: Restrict)
+  evaluator        User?            @relation("ExecutiveEvalEvaluator", fields: [evaluatorId], references: [id], onDelete: SetNull)
+
+  @@unique([targetUserId, evaluationPeriodId, component], map: "uq_executive_eval_target_period_comp")
+  @@index([evaluationPeriodId], map: "idx_executive_eval_period")
+  @@map("executive_weekly_evaluations")
+}
+
+model KpiHistoryEntry {
+  id                 BigInt   @id @default(autoincrement())
+  userId             BigInt   @map("user_id")
+  evaluationPeriodId BigInt   @map("evaluation_period_id")
+  teamId             BigInt?  @map("team_id")
+  taskId             BigInt?  @map("task_id")
+  eventType          String   @map("event_type") @db.VarChar(40)
+  previousScore      Float?   @map("previous_score")
+  updatedScore       Float?   @map("updated_score")
+  scoreDelta         Float?   @map("score_delta")
+  pmScore            Float?   @map("pm_score")
+  componentsSnapshot Json?    @map("components_snapshot")
+  reason             String?  @db.VarChar(500)
+  authorizedById     BigInt?  @map("authorized_by")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user             User             @relation("KpiHistoryEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  evaluationPeriod EvaluationPeriod @relation(fields: [evaluationPeriodId], references: [id], onDelete: Restrict)
+  team             Team?            @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  task             Task?            @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  authorizedBy     User?            @relation("KpiHistoryAuthorizer", fields: [authorizedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, evaluationPeriodId], map: "idx_kpi_history_user_period")
+  @@index([taskId], map: "idx_kpi_history_task_id")
+  @@map("kpi_history_entries")
 }

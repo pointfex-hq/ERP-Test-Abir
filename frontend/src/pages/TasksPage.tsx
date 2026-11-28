@@ -28,6 +28,7 @@ import {
   extractApiErrorMessage,
   isConflictError,
   tasksApi,
+  teamsApi,
 } from '../api/client';
 import {
   EligibleTaskProject,
@@ -39,6 +40,7 @@ import {
   TaskStatus,
   TaskSummary,
   TaskUserRef,
+  TeamSummary,
 } from '../types';
 import { hasAnyPermission, hasPermission } from '../utils/permissions';
 import { Avatar } from '../components/Avatar';
@@ -94,6 +96,8 @@ export const TasksPage: React.FC = () => {
     PERMISSIONS.TASKS_CREATE,
     PERMISSIONS.TASKS_ASSIGN_TO_PM,
     PERMISSIONS.TASKS_ASSIGN_TO_MEMBER,
+    PERMISSIONS.TASKS_ASSIGN_GENERAL,
+    PERMISSIONS.TASKS_REVIEW_GENERAL,
     PERMISSIONS.TASKS_DELEGATE,
     PERMISSIONS.TASKS_MANAGE_TEAM_TASKS,
   ]);
@@ -105,11 +109,7 @@ export const TasksPage: React.FC = () => {
   ]);
   const canAllowGeneralTasks =
     Boolean(user?.isProtected) ||
-    hasAnyPermission(user, [
-      PERMISSIONS.TASKS_VIEW_ALL,
-      PERMISSIONS.TASKS_ASSIGN_TO_PM,
-      PERMISSIONS.TASKS_ASSIGN_TO_MEMBER,
-    ]);
+    hasPermission(user, PERMISSIONS.TASKS_ASSIGN_GENERAL);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('my-tasks');
   const [layout, setLayout] = useState<ViewLayout>(getInitialLayout);
@@ -139,6 +139,11 @@ export const TasksPage: React.FC = () => {
   const [page, setPage] = useState(1);
 
   // PM Member Selection & C-Level Controls
+  const [teams, setTeams] = useState<TeamSummary[]>([]);
+  const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
+  const [selectedTeamMembers, setSelectedTeamMembers] = useState<TaskUserRef[]>(
+    [],
+  );
   const [selectedMemberId, setSelectedMemberId] = useState<number | null>(null);
   const [cLevelQuick, setCLevelQuick] = useState<CLevelQuickFilter>('ALL');
 
@@ -195,7 +200,53 @@ export const TasksPage: React.FC = () => {
     if (activeTab !== 'management' || !canAccessManagement) return;
     tasksApi.getAssignableProjects().then(setProjects).catch(() => {});
     tasksApi.getEligibleAssignees(null).then(setAssigneesPool).catch(() => {});
+    teamsApi
+      .list({ status: 'ACTIVE', limit: 50 })
+      .then((res) => setTeams(res.data))
+      .catch(() => {});
   }, [activeTab, canAccessManagement]);
+
+  // Cascading C-level team members loader when a team is selected
+  useEffect(() => {
+    if (!selectedTeamId) {
+      setSelectedTeamMembers([]);
+      return;
+    }
+    let cancelled = false;
+    teamsApi
+      .getById(selectedTeamId)
+      .then((detail) => {
+        if (cancelled) return;
+        const map = new Map<number, TaskUserRef>();
+        if (detail.pm) {
+          map.set(detail.pm.id, {
+            id: detail.pm.id,
+            fullName: detail.pm.fullName,
+            email: detail.pm.email,
+            profilePicture: detail.pm.profilePicture,
+            roleName: detail.pm.role.name,
+          });
+        }
+        for (const m of detail.members) {
+          if (!map.has(m.user.id)) {
+            map.set(m.user.id, {
+              id: m.user.id,
+              fullName: m.user.fullName,
+              email: m.user.email,
+              profilePicture: m.user.profilePicture,
+              roleName: m.user.role.name,
+            });
+          }
+        }
+        setSelectedTeamMembers(Array.from(map.values()));
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedTeamMembers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTeamId]);
 
   const isCompanyScope = overview?.scope === 'COMPANY';
   const isPmOrDelegatedScope =
@@ -230,6 +281,10 @@ export const TasksPage: React.FC = () => {
         priority: priorityFilter || undefined,
         generalOnly: projectFilter === 'GENERAL' ? true : undefined,
         projectId: parsedProjectId,
+        teamId:
+          activeTab === 'management' && isCompanyScope && selectedTeamId
+            ? selectedTeamId
+            : undefined,
         overdue: overdueOnly ? true : undefined,
         assignedToId: effectiveAssignedToId,
         assignedByMe:
@@ -280,6 +335,7 @@ export const TasksPage: React.FC = () => {
     priorityFilter,
     projectFilter,
     overdueOnly,
+    selectedTeamId,
     selectedMemberId,
     cLevelQuick,
     isCompanyScope,
@@ -1010,51 +1066,163 @@ export const TasksPage: React.FC = () => {
 
       {/* Compact Filters Bar (C-Level Quick Filters + Shared Filters) */}
       <div className="space-y-2.5 rounded-2xl border border-gray-200/80 bg-white p-3.5 shadow-xs dark:border-[#242934] dark:bg-[#13161C]">
-        {/* C-Level Quick Filters Row */}
+        {/* C-Level Quick Filters + Cascading Team / Member Filter */}
         {activeTab === 'management' && isCompanyScope && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2.5 dark:border-[#242934]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { key: 'ALL', label: 'All Tasks' },
-                  { key: 'ASSIGNED_BY_ME', label: 'Assigned by Me' },
-                  { key: 'ASSIGNED_TO_ME', label: 'Assigned to Me' },
-                ] as const
-              ).map((pill) => (
-                <button
-                  key={pill.key}
-                  type="button"
-                  onClick={() => {
-                    setCLevelQuick(pill.key);
-                    if (pill.key === 'ASSIGNED_TO_ME') {
-                      setSelectedMemberId(null);
-                    }
-                    setPage(1);
-                  }}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                    cLevelQuick === pill.key
-                      ? 'bg-[#111317] text-white dark:bg-amber-500 dark:text-[#111317]'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-[#1A1E26] dark:text-gray-300 dark:hover:bg-[#222733]'
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              ))}
+          <div className="space-y-2.5 border-b border-gray-100 pb-2.5 dark:border-[#242934]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { key: 'ALL', label: 'All Tasks' },
+                    { key: 'ASSIGNED_BY_ME', label: 'Assigned by Me' },
+                    { key: 'ASSIGNED_TO_ME', label: 'Assigned to Me' },
+                  ] as const
+                ).map((pill) => (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => {
+                      setCLevelQuick(pill.key);
+                      if (pill.key === 'ASSIGNED_TO_ME') {
+                        setSelectedMemberId(null);
+                      }
+                      setPage(1);
+                    }}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      cLevelQuick === pill.key
+                        ? 'bg-[#111317] text-white dark:bg-amber-500 dark:text-[#111317]'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-[#1A1E26] dark:text-gray-300 dark:hover:bg-[#222733]'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {delegations.filter((g) => !g.isExpired).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDelegationsPanel((p) => !p)}
+                    className="text-xs font-medium text-amber-600 hover:underline dark:text-amber-400"
+                  >
+                    {showDelegationsPanel
+                      ? 'Hide delegations'
+                      : `${delegations.filter((g) => !g.isExpired).length} delegation(s)`}
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {delegations.filter((g) => !g.isExpired).length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowDelegationsPanel((p) => !p)}
-                  className="text-xs font-medium text-amber-600 hover:underline dark:text-amber-400"
-                >
-                  {showDelegationsPanel
-                    ? 'Hide delegations'
-                    : `${delegations.filter((g) => !g.isExpired).length} delegation(s)`}
-                </button>
-              )}
-            </div>
+            {teams.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                    Team:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTeamId(null);
+                      setSelectedMemberId(null);
+                      setPage(1);
+                    }}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      selectedTeamId === null
+                        ? 'bg-amber-500 text-[#111317]'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-[#1A1E26] dark:text-gray-300 dark:hover:bg-[#222733]'
+                    }`}
+                  >
+                    All Teams
+                  </button>
+                  {teams.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        const nextId = selectedTeamId === t.id ? null : t.id;
+                        setSelectedTeamId(nextId);
+                        setSelectedMemberId(null);
+                        if (
+                          nextId &&
+                          projectFilter &&
+                          projectFilter !== 'GENERAL' &&
+                          !projects.some(
+                            (p) =>
+                              p.id === Number(projectFilter) &&
+                              p.teamId === nextId,
+                          )
+                        ) {
+                          setProjectFilter('');
+                        }
+                        setPage(1);
+                      }}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                        selectedTeamId === t.id
+                          ? 'bg-amber-500 text-[#111317]'
+                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-[#1A1E26] dark:text-gray-300 dark:hover:bg-[#222733]'
+                      }`}
+                    >
+                      {t.name}
+                    </button>
+                  ))}
+                </div>
+
+                {selectedTeamId !== null && selectedTeamMembers.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pl-0.5">
+                    <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                      Members:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedMemberId(null);
+                        setPage(1);
+                      }}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                        selectedMemberId === null
+                          ? 'bg-[#111317] text-white dark:bg-gray-100 dark:text-[#111317]'
+                          : 'bg-gray-50 text-gray-600 ring-1 ring-gray-200 hover:bg-gray-100 dark:bg-[#0D0F14] dark:text-gray-300 dark:ring-[#242934]'
+                      }`}
+                    >
+                      All Members
+                    </button>
+                    {selectedTeamMembers.map((member) => (
+                      <button
+                        key={member.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedMemberId(
+                            selectedMemberId === member.id ? null : member.id,
+                          );
+                          if (cLevelQuick === 'ASSIGNED_TO_ME') {
+                            setCLevelQuick('ALL');
+                          }
+                          setPage(1);
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                          selectedMemberId === member.id
+                            ? 'bg-[#111317] text-white dark:bg-gray-100 dark:text-[#111317]'
+                            : 'bg-gray-50 text-gray-700 ring-1 ring-gray-200 hover:bg-gray-100 dark:bg-[#0D0F14] dark:text-gray-300 dark:ring-[#242934]'
+                        }`}
+                      >
+                        <Avatar
+                          src={member.profilePicture}
+                          name={member.fullName}
+                          size="sm"
+                        />
+                        <span>{member.fullName}</span>
+                        {member.roleName.toLowerCase().includes('manager') && (
+                          <span className="rounded bg-amber-500/20 px-1 py-0.2 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                            PM
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -1071,7 +1239,7 @@ export const TasksPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* C-Level Assignee Dropdown */}
+            {/* C-Level Assignee Dropdown (scoped to selected team if active) */}
             {activeTab === 'management' && isCompanyScope && (
               <select
                 value={selectedMemberId ?? ''}
@@ -1087,8 +1255,13 @@ export const TasksPage: React.FC = () => {
                 aria-label="Filter by assignee"
                 className="rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 focus:border-amber-500 focus:outline-none dark:border-[#242934] dark:bg-[#0D0F14] dark:text-gray-200"
               >
-                <option value="">All Assignees</option>
-                {assigneesPool.map((u) => (
+                <option value="">
+                  {selectedTeamId ? 'All Team Members' : 'All Assignees'}
+                </option>
+                {(selectedTeamId && selectedTeamMembers.length > 0
+                  ? selectedTeamMembers
+                  : assigneesPool
+                ).map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.fullName}
                   </option>
@@ -1109,7 +1282,9 @@ export const TasksPage: React.FC = () => {
               <option value="">All Projects</option>
               <option value="GENERAL">General / Company Tasks</option>
               {(activeTab === 'management'
-                ? projects
+                ? selectedTeamId && isCompanyScope
+                  ? projects.filter((p) => p.teamId === selectedTeamId)
+                  : projects
                 : myTasksProjectOptions
               ).map((p) => (
                 <option key={p.id} value={String(p.id)}>

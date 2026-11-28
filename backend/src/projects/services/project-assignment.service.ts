@@ -78,10 +78,17 @@ export class ProjectAssignmentService {
       );
     }
 
-    if (
-      team.pm.status !== UserStatus.ACTIVE ||
-      team.pm.role.name.trim().toLowerCase() !== 'project manager'
-    ) {
+    const pmRoleNormalized = team.pm.role.name.trim().toLowerCase();
+    const isEligiblePmRole = [
+      'project manager',
+      'ceo',
+      'cto',
+      'cfo',
+      'chro',
+      'cpo',
+    ].includes(pmRoleNormalized);
+
+    if (team.pm.status !== UserStatus.ACTIVE || !isEligiblePmRole) {
       throw new BadRequestException(
         `Team "${team.name}" does not have an active Project Manager`,
       );

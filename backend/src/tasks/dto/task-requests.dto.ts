@@ -4,6 +4,7 @@ import {
   IsInt,
   IsISO8601,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   Max,
@@ -11,6 +12,10 @@ import {
   Min,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import {
+  TASK_WEIGHT_CATEGORIES,
+  TaskWeightCategory,
+} from '../../performance/performance.constants';
 import {
   DELEGATABLE_TASK_PERMISSIONS,
   DelegatableTaskPermissionSlug,
@@ -69,6 +74,27 @@ export class CreateTaskDto {
     typeof value === 'string' ? value.trim() || null : value,
   )
   assignmentNote?: string | null;
+
+  @IsOptional()
+  @IsIn(TASK_WEIGHT_CATEGORIES, {
+    message: `Weight category must be one of: ${TASK_WEIGHT_CATEGORIES.join(', ')}`,
+  })
+  weightCategory?: TaskWeightCategory;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.5)
+  @Max(100)
+  proposedWeight?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || null : value,
+  )
+  weightNote?: string | null;
 }
 
 export class UpdateTaskDto {
@@ -153,6 +179,21 @@ export class ReviewTaskDto {
     typeof value === 'string' ? value.trim() || null : value,
   )
   feedback?: string | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  satisfactionScore?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || null : value,
+  )
+  satisfactionNote?: string | null;
 }
 
 export class QueryTasksDto {
@@ -178,6 +219,12 @@ export class QueryTasksDto {
   @IsInt()
   @Min(1)
   projectId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  teamId?: number;
 
   @IsOptional()
   @Type(() => Number)

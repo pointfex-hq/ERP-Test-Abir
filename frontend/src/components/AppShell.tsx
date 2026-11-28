@@ -16,6 +16,7 @@ import {
   PanelLeftOpen,
   Settings,
   ShieldCheck,
+  TrendingUp,
   UserCircle,
   Users,
   UsersRound,
@@ -78,9 +79,25 @@ const NAV_ITEMS: NavItem[] = [
     requiredAnyPermissions: [
       PERMISSIONS.TASKS_VIEW,
       PERMISSIONS.TASKS_CREATE,
+      PERMISSIONS.TASKS_ASSIGN_GENERAL,
+      PERMISSIONS.TASKS_REVIEW_GENERAL,
       PERMISSIONS.TASKS_MANAGE_TEAM_TASKS,
       PERMISSIONS.TASKS_DELEGATE,
       PERMISSIONS.TASKS_VIEW_ALL,
+    ],
+  },
+  {
+    label: 'Performance',
+    to: '/performance',
+    icon: TrendingUp,
+    requiredAnyPermissions: [
+      PERMISSIONS.PERFORMANCE_VIEW_OWN,
+      PERMISSIONS.PERFORMANCE_VIEW_TEAM,
+      PERMISSIONS.PERFORMANCE_VIEW_ALL,
+      PERMISSIONS.PERFORMANCE_REVIEW_TASK_WEIGHTS,
+      PERMISSIONS.PERFORMANCE_APPROVE_TASK_EVALUATION,
+      PERMISSIONS.PERFORMANCE_CEO_TASK_DEDUCTION,
+      PERMISSIONS.PERFORMANCE_MANAGE_DISCIPLINARY_ACTIONS,
     ],
   },
   {
@@ -117,6 +134,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/teams': 'Teams',
   '/projects': 'Projects',
   '/tasks': 'Task Management',
+  '/performance': 'Performance & HR',
   '/finance': 'Finance',
   '/reports': 'Reports',
   '/settings': 'Profile & Settings',
@@ -127,6 +145,7 @@ function formatDesignation(roleName: string): string {
   if (roleName.toUpperCase() === 'CTO') return 'Chief Technology Officer';
   if (roleName.toUpperCase() === 'CFO') return 'Chief Financial Officer';
   if (roleName.toUpperCase() === 'CHRO') return 'Chief Human Resources Officer';
+  if (roleName.toUpperCase() === 'CPO') return 'Chief Product Officer';
   return roleName;
 }
 
@@ -147,7 +166,9 @@ export const AppShell: React.FC = () => {
       ? 'Project Details'
       : location.pathname.startsWith('/tasks/')
         ? 'Task Details'
-        : ROUTE_TITLES[location.pathname] || 'Pointfex ERP';
+        : location.pathname.startsWith('/performance/details')
+          ? 'Performance Details & Ledgers'
+          : ROUTE_TITLES[location.pathname] || 'Pointfex ERP';
 
   useEffect(() => {
     setMobileOpen(false);

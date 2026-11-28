@@ -341,6 +341,7 @@ describe('TasksModule (20 Authorization & Workflow Scenarios)', () => {
         PERMISSIONS.TASKS_VIEW_ALL,
         PERMISSIONS.TASKS_CREATE,
         PERMISSIONS.TASKS_ASSIGN_TO_PM,
+        PERMISSIONS.TASKS_ASSIGN_GENERAL,
       ],
     );
     prisma.user.findUnique.mockResolvedValue(userEntityFor(cfoActor));
@@ -729,6 +730,7 @@ describe('TasksModule (20 Authorization & Workflow Scenarios)', () => {
         PERMISSIONS.TASKS_VIEW_ALL,
         PERMISSIONS.TASKS_CREATE,
         PERMISSIONS.TASKS_ASSIGN_TO_MEMBER,
+        PERMISSIONS.TASKS_ASSIGN_GENERAL,
       ],
     );
     prisma.user.findUnique.mockResolvedValue(userEntityFor(devTanvir));

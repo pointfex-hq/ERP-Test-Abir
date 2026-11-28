@@ -26,7 +26,22 @@ import {
   TeamUserSummaryDto,
 } from './dto/team-response.dto';
 
-const PROJECT_MANAGER_ROLE_NAME = 'project manager';
+const PM_ELIGIBLE_ROLE_NAMES = new Set([
+  'project manager',
+  'ceo',
+  'cto',
+  'cfo',
+  'chro',
+  'cpo',
+]);
+const PM_ELIGIBLE_ROLE_LABELS = [
+  'Project Manager',
+  'CEO',
+  'CTO',
+  'CFO',
+  'CHRO',
+  'CPO',
+];
 
 const TEAM_SUMMARY_INCLUDE = {
   pm: {
@@ -154,9 +169,9 @@ export class TeamsService {
       );
     }
 
-    if (pm.role.name.trim().toLowerCase() !== PROJECT_MANAGER_ROLE_NAME) {
+    if (!PM_ELIGIBLE_ROLE_NAMES.has(pm.role.name.trim().toLowerCase())) {
       throw new BadRequestException(
-        `User "${pm.fullName}" has role "${pm.role.name}". Only users with the Project Manager role can lead a team`,
+        `User "${pm.fullName}" has role "${pm.role.name}". Only users with Project Manager or C-level executive roles can lead a team`,
       );
     }
 
@@ -347,22 +362,30 @@ export class TeamsService {
   }
 
   async getAssignablePms(search?: string): Promise<TeamUserSummaryDto[]> {
+    const roleOrClauses: Prisma.UserWhereInput[] = PM_ELIGIBLE_ROLE_LABELS.map(
+      (roleName) => ({
+        role: {
+          name: {
+            equals: roleName,
+            mode: 'insensitive',
+          },
+        },
+      }),
+    );
+
     const where: Prisma.UserWhereInput = {
       status: UserStatus.ACTIVE,
-      role: {
-        name: {
-          equals: 'Project Manager',
-          mode: 'insensitive',
-        },
-      },
+      AND: [{ OR: roleOrClauses }],
     };
 
     if (search && search.trim()) {
       const term = search.trim();
-      where.OR = [
-        { fullName: { contains: term, mode: 'insensitive' } },
-        { email: { contains: term, mode: 'insensitive' } },
-      ];
+      (where.AND as Prisma.UserWhereInput[]).push({
+        OR: [
+          { fullName: { contains: term, mode: 'insensitive' } },
+          { email: { contains: term, mode: 'insensitive' } },
+        ],
+      });
     }
 
     const pms = await this.prisma.user.findMany({

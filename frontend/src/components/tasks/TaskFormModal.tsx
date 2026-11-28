@@ -5,10 +5,12 @@ import { Avatar } from '../Avatar';
 import { extractApiErrorMessage, tasksApi } from '../../api/client';
 import {
   EligibleTaskProject,
+  TASK_WEIGHT_PRESET_MAP,
   TaskDetail,
   TaskPriority,
   TaskSummary,
   TaskUserRef,
+  TaskWeightCategory,
 } from '../../types';
 
 interface TaskFormModalProps {
@@ -44,6 +46,9 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
   const [assignedToId, setAssignedToId] = useState<number | ''>('');
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
   const [deadline, setDeadline] = useState('');
+  const [weightCategory, setWeightCategory] =
+    useState<TaskWeightCategory>('MEDIUM');
+  const [customWeight, setCustomWeight] = useState<string>('2');
 
   const [projects, setProjects] = useState<EligibleTaskProject[]>([]);
   const [assignees, setAssignees] = useState<TaskUserRef[]>([]);
@@ -75,6 +80,8 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
     setAssignedToId('');
     setPriority('MEDIUM');
     setDeadline('');
+    setWeightCategory('MEDIUM');
+    setCustomWeight('2');
 
     setLoadingOptions(true);
     void tasksApi
@@ -140,6 +147,20 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
       return;
     }
 
+    const effectiveWeight =
+      weightCategory === 'CUSTOM'
+        ? Number(customWeight)
+        : TASK_WEIGHT_PRESET_MAP[weightCategory];
+
+    if (
+      mode === 'create' &&
+      weightCategory === 'CUSTOM' &&
+      (Number.isNaN(effectiveWeight) || effectiveWeight < 0.5 || effectiveWeight > 100)
+    ) {
+      setError('Custom weight must be between 0.5 and 100.');
+      return;
+    }
+
     const deadlineIso = deadline ? `${deadline}T17:00:00.000Z` : null;
 
     setSubmitting(true);
@@ -152,6 +173,10 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
           assignedToId: Number(assignedToId),
           priority,
           deadline: deadlineIso,
+          weightCategory,
+          ...(weightCategory === 'CUSTOM'
+            ? { proposedWeight: effectiveWeight }
+            : {}),
         });
         onSaved(created, `Task ${created.taskNumber} created and assigned.`);
       } else if (initialTask) {
@@ -292,6 +317,64 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
 
         {mode === 'create' && (
           <>
+            <div className="rounded-xl border border-gray-200/80 bg-gray-50/70 p-3 dark:border-[#242934] dark:bg-[#0D0F14]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">
+                  Task Weight Proposal <span className="text-rose-500">*</span>
+                </label>
+                <span className="rounded-lg bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                  Proposed XP:{' '}
+                  {weightCategory === 'CUSTOM'
+                    ? Number.isFinite(Number(customWeight)) && Number(customWeight) > 0
+                      ? Math.round(Number(customWeight) * 10)
+                      : 0
+                    : TASK_WEIGHT_PRESET_MAP[weightCategory] * 10}{' '}
+                  XP (CHRO Review)
+                </span>
+              </div>
+
+              <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                {(
+                  [
+                    { key: 'SMALL', label: 'Small', sub: 'W:1 · 10 XP' },
+                    { key: 'MEDIUM', label: 'Medium', sub: 'W:3 · 30 XP' },
+                    { key: 'LARGE', label: 'Large', sub: 'W:5 · 50 XP' },
+                    { key: 'CRITICAL', label: 'Critical', sub: 'W:7 · 70 XP' },
+                    { key: 'CUSTOM', label: 'Custom', sub: 'Weight × 10' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setWeightCategory(opt.key)}
+                    className={`rounded-lg border px-2 py-1.5 text-left transition ${
+                      weightCategory === opt.key
+                        ? 'border-amber-500 bg-amber-50 text-amber-900 dark:border-amber-500/60 dark:bg-amber-500/15 dark:text-amber-200'
+                        : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 dark:border-[#242934] dark:bg-[#13161C] dark:text-gray-300'
+                    }`}
+                  >
+                    <p className="text-xs font-semibold">{opt.label}</p>
+                    <p className="text-[10px] opacity-80">{opt.sub}</p>
+                  </button>
+                ))}
+              </div>
+
+              {weightCategory === 'CUSTOM' && (
+                <div className="mt-2.5">
+                  <input
+                    type="number"
+                    min={0.5}
+                    max={100}
+                    step="0.5"
+                    value={customWeight}
+                    onChange={(e) => setCustomWeight(e.target.value)}
+                    placeholder="Custom numeric weight (e.g., 4)"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+              )}
+            </div>
+
             <div>
               <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                 Assign To <span className="text-rose-500">*</span>

@@ -65,6 +65,7 @@ const PM_OR_EXECUTIVE_ROLE_NAMES = new Set([
   'CTO',
   'CFO',
   'CHRO',
+  'CPO',
   'Project Manager',
   'Assistant Project Manager',
 ]);
@@ -140,6 +141,8 @@ export class TaskAuthorizationService {
       ctx.effectiveSlugs.has(PERMISSIONS.TASKS_CREATE) ||
       ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_TO_PM) ||
       ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_TO_MEMBER) ||
+      ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_GENERAL) ||
+      ctx.effectiveSlugs.has(PERMISSIONS.TASKS_REVIEW_GENERAL) ||
       ctx.hasGlobalManageTeamTasks ||
       ctx.hasGlobalDelegate
     ) {
@@ -170,8 +173,8 @@ export class TaskAuthorizationService {
     if (ctx.isProtected || ctx.hasGlobalViewAll) return true;
     if (projectId === null) {
       return (
-        ctx.hasGlobalManageTeamTasks ||
-        ctx.effectiveSlugs.has(PERMISSIONS.TASKS_CREATE)
+        ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_GENERAL) ||
+        ctx.effectiveSlugs.has(PERMISSIONS.TASKS_REVIEW_GENERAL)
       );
     }
     const pid = Number(projectId);
@@ -208,16 +211,20 @@ export class TaskAuthorizationService {
     ) {
       return true;
     }
-    if (task.projectId !== null) {
-      const pid = Number(task.projectId);
-      const pmId = task.project?.team?.pmId ?? task.project?.teamSnapshot?.pmId;
-      if (pmId && pmId === ctx.actorId) return true;
-      if (
-        ctx.scopedManageProjectIds.includes(pid) ||
-        ctx.scopedDelegateProjectIds.includes(pid)
-      ) {
-        return true;
-      }
+    if (task.projectId === null) {
+      return (
+        ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_GENERAL) ||
+        ctx.effectiveSlugs.has(PERMISSIONS.TASKS_REVIEW_GENERAL)
+      );
+    }
+    const pid = Number(task.projectId);
+    const pmId = task.project?.team?.pmId ?? task.project?.teamSnapshot?.pmId;
+    if (pmId && pmId === ctx.actorId) return true;
+    if (
+      ctx.scopedManageProjectIds.includes(pid) ||
+      ctx.scopedDelegateProjectIds.includes(pid)
+    ) {
+      return true;
     }
     return false;
   }
@@ -254,10 +261,9 @@ export class TaskAuthorizationService {
       task.projectId === null &&
       (ctx.isProtected ||
         ctx.hasGlobalViewAll ||
+        ctx.effectiveSlugs.has(PERMISSIONS.TASKS_REVIEW_GENERAL) ||
         (isCurrentAssigner &&
-          (ctx.effectiveSlugs.has(PERMISSIONS.TASKS_UPDATE) ||
-            ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_TO_PM) ||
-            ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_TO_MEMBER))));
+          ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_GENERAL)));
 
     const canEdit =
       !isTerminal &&
@@ -275,6 +281,7 @@ export class TaskAuthorizationService {
             ctx.effectiveSlugs.has(PERMISSIONS.TASKS_DELEGATE) ||
             ctx.effectiveSlugs.has(PERMISSIONS.TASKS_MANAGE_TEAM_TASKS))) ||
         (task.projectId === null &&
+          ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_GENERAL) &&
           (ctx.hasGlobalViewAll || isCurrentAssigner) &&
           (ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_TO_PM) ||
             ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_TO_MEMBER))));
@@ -293,18 +300,18 @@ export class TaskAuthorizationService {
         ctx.effectiveSlugs.has(PERMISSIONS.TASKS_SUBMIT_REVIEW) ||
         ctx.effectiveSlugs.has(PERMISSIONS.TASKS_CHANGE_STATUS));
 
-    // PM (in own project), C-level (tasks.review + view_all / assigner), and Delegated Dev (in project scope)
-    // can also approve tasks they assigned to themselves. Regular developers cannot self-approve.
+    // PM (in own project), C-level, and Delegated Dev (in project scope) review project tasks;
+    // General tasks are reviewed by users holding tasks.review_general (or protected CEO).
     const canReview =
       task.status === 'IN_REVIEW' &&
       (ctx.isProtected ||
         hasDelegationOnProject ||
         (task.projectId !== null &&
           ctx.scopedManageProjectIds.includes(Number(task.projectId))) ||
-        (ctx.effectiveSlugs.has(PERMISSIONS.TASKS_REVIEW) &&
-          (task.projectId !== null
-            ? isProjectPm || ctx.hasGlobalViewAll
-            : ctx.hasGlobalViewAll || isCurrentAssigner)));
+        (task.projectId !== null
+          ? ctx.effectiveSlugs.has(PERMISSIONS.TASKS_REVIEW) &&
+            (isProjectPm || ctx.hasGlobalViewAll)
+          : ctx.effectiveSlugs.has(PERMISSIONS.TASKS_REVIEW_GENERAL)));
 
     const canCancel =
       !isTerminal &&
@@ -500,14 +507,11 @@ export class TaskAuthorizationService {
     // General / Company Task (projectId === null)
     const canManageGeneral =
       ctx.isProtected ||
-      ctx.hasGlobalViewAll ||
-      ctx.hasGlobalManageTeamTasks ||
-      ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_TO_PM) ||
-      ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_TO_MEMBER);
+      ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_GENERAL);
 
     if (!canManageGeneral) {
       throw new ForbiddenException(
-        'Project-scoped delegation does not permit creating or assigning company-wide tasks',
+        'You do not have permission to create or assign general company tasks',
       );
     }
 
@@ -653,6 +657,9 @@ export class TaskAuthorizationService {
     }
 
     // General / Company Task assignees
+    const canManageGeneral =
+      ctx.isProtected ||
+      ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_GENERAL);
     const canAssignPmOrExec =
       ctx.isProtected ||
       ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_TO_PM);
@@ -660,7 +667,7 @@ export class TaskAuthorizationService {
       ctx.isProtected ||
       ctx.effectiveSlugs.has(PERMISSIONS.TASKS_ASSIGN_TO_MEMBER);
 
-    if (!canAssignPmOrExec && !canAssignMember) {
+    if (!canManageGeneral || (!canAssignPmOrExec && !canAssignMember)) {
       return [];
     }
 
@@ -687,6 +694,10 @@ export class TaskAuthorizationService {
     const orClauses: Prisma.TaskWhereInput[] = [
       { assignments: { some: { assignedById: ctx.actorId } } },
     ];
+
+    if (ctx.effectiveSlugs.has(PERMISSIONS.TASKS_REVIEW_GENERAL)) {
+      orClauses.push({ projectId: null });
+    }
 
     if (ctx.manageableProjectIds.length > 0) {
       orClauses.push({

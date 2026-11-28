@@ -45,6 +45,8 @@ export const PERMISSIONS = {
   TASKS_CREATE: 'tasks.create',
   TASKS_ASSIGN_TO_PM: 'tasks.assign_to_pm',
   TASKS_ASSIGN_TO_MEMBER: 'tasks.assign_to_member',
+  TASKS_ASSIGN_GENERAL: 'tasks.assign_general',
+  TASKS_REVIEW_GENERAL: 'tasks.review_general',
   TASKS_DELEGATE: 'tasks.delegate',
   TASKS_MANAGE_TEAM_TASKS: 'tasks.manage_team_tasks',
   TASKS_UPDATE: 'tasks.update',
@@ -56,6 +58,19 @@ export const PERMISSIONS = {
   TASKS_MANAGE_COMMENTS: 'tasks.manage_comments',
   TASKS_MANAGE_ATTACHMENTS: 'tasks.manage_attachments',
   TASKS_VIEW_ALL: 'tasks.view_all',
+
+  PERFORMANCE_VIEW_OWN: 'performance.view_own',
+  PERFORMANCE_VIEW_TEAM: 'performance.view_team',
+  PERFORMANCE_VIEW_ALL: 'performance.view_all',
+  PERFORMANCE_SUBMIT_TASK_EVALUATION: 'performance.submit_task_evaluation',
+  PERFORMANCE_APPROVE_TASK_EVALUATION: 'performance.approve_task_evaluation',
+  PERFORMANCE_CEO_TASK_DEDUCTION: 'performance.ceo_task_deduction',
+  PERFORMANCE_REVIEW_TASK_WEIGHTS: 'performance.review_task_weights',
+  PERFORMANCE_MODIFY_TASK_WEIGHTS: 'performance.modify_task_weights',
+  PERFORMANCE_MANAGE_DISCIPLINARY_ACTIONS:
+    'performance.manage_disciplinary_actions',
+  PERFORMANCE_VIEW_HISTORY: 'performance.view_history',
+  PERFORMANCE_VIEW_ANALYTICS: 'performance.view_analytics',
 } as const;
 
 export type Permission = string;
@@ -538,6 +553,12 @@ export interface TaskSummary {
   createdAt: string;
   updatedAt: string;
   capabilities?: TaskCapabilities;
+  taskWeight?: TaskWeightSummary | null;
+  satisfaction?: {
+    pmScore: number | null;
+    officialScore: number | null;
+    status: string;
+  } | null;
 }
 
 export interface TaskDetail extends TaskSummary {
@@ -624,4 +645,414 @@ export interface TaskDelegationGrant {
   expiresAt: string | null;
   reason: string;
   isExpired: boolean;
+}
+
+// ==================== Performance & HR Types ====================
+
+export type TaskWeightCategory =
+  | 'SMALL'
+  | 'MEDIUM'
+  | 'LARGE'
+  | 'CRITICAL'
+  | 'CUSTOM';
+
+export type TaskWeightStatus = 'PENDING' | 'APPROVED';
+export type KpiStatus = 'AVAILABLE' | 'N_A' | 'PENDING';
+
+export const TASK_WEIGHT_PRESET_MAP: Record<
+  Exclude<TaskWeightCategory, 'CUSTOM'>,
+  number
+> = {
+  SMALL: 1,
+  MEDIUM: 3,
+  LARGE: 5,
+  CRITICAL: 7,
+};
+
+export interface TaskWeightSummary {
+  id: number;
+  category: TaskWeightCategory | string;
+  proposedWeight: number;
+  proposedXp: number;
+  approvedWeight: number | null;
+  approvedXp: number | null;
+  status: TaskWeightStatus | string;
+  reviewNote: string | null;
+}
+
+export interface EvaluationPeriodRef {
+  id: number;
+  periodKey: string;
+  label: string;
+  startAt: string;
+  endAt: string;
+  timezone: string;
+  status: string;
+}
+
+export interface SquadWeeklyKpiItem {
+  teamId: number;
+  teamName: string;
+  rawKpi: number | null;
+  status: KpiStatus;
+  completedTaskCount: number;
+  evaluatedTaskCount: number;
+}
+
+export interface WeeklyDisciplinarySummaryItem {
+  id: number;
+  deductionPoints: number;
+  reason: string;
+  previousKpi: number;
+  updatedKpi: number;
+  authorizedByName: string | null;
+  authorizedByRole: string | null;
+  createdAt: string;
+}
+
+export interface WeeklyTimelineEntry {
+  evaluationPeriod: EvaluationPeriodRef;
+  status: KpiStatus;
+  preDeductionKpi: number | null;
+  deductionTotal: number;
+  finalKpi: number | null;
+  squads: SquadWeeklyKpiItem[];
+  disciplinaryActions: WeeklyDisciplinarySummaryItem[];
+}
+
+export interface XpTransactionItem {
+  id: number;
+  userId: number;
+  taskId: number;
+  taskNumber: string;
+  taskTitle: string;
+  projectName: string | null;
+  category: string | null;
+  transactionType: string;
+  xpDelta: number;
+  previousBalance: number;
+  newBalance: number;
+  previousWeight: number | null;
+  newWeight: number | null;
+  referenceNote: string | null;
+  authorizedBy: { id: number; fullName: string; roleName: string } | null;
+  createdAt: string;
+}
+
+export interface XpHistoryResponse {
+  userId: number;
+  currentXpBalance: number;
+  ledgerVerifiedBalance: number;
+  totalEarnedFromTasks: number;
+  totalWeightAdjustments: number;
+  totalReversals: number;
+  categoryBreakdown: Array<{ category: string; xp: number }>;
+  transactions: XpTransactionItem[];
+}
+
+export interface PerformanceProfileResponse {
+  employee: {
+    id: number;
+    fullName: string;
+    email: string;
+    profilePicture: string | null;
+    roleName: string;
+    xpBalance: number;
+    squads: Array<{ id: number; name: string }>;
+  };
+  currentWeek: WeeklyTimelineEntry | null;
+  weeklyTimeline: WeeklyTimelineEntry[];
+  xpSummary: XpHistoryResponse;
+  xpStackedByPeriod: Array<{
+    periodKey: string;
+    label: string;
+    SMALL: number;
+    MEDIUM: number;
+    LARGE: number;
+    CRITICAL: number;
+    CUSTOM: number;
+    total: number;
+  }>;
+  taskPerformances: Array<{
+    taskId: number;
+    taskNumber: string;
+    title: string;
+    completedAt: string | null;
+    assignedPeriod: EvaluationPeriodRef | null;
+    project: { id: number; name: string; teamName: string | null } | null;
+    weight: {
+      category: string;
+      proposedWeight: number;
+      approvedWeight: number | null;
+      approvedXp: number | null;
+      status: string;
+    } | null;
+    xpEarned: number;
+    xpTransactions: Array<{
+      id: number;
+      transactionType: string;
+      xpDelta: number;
+      createdAt: string;
+    }>;
+    satisfaction: {
+      pmScore: number | null;
+      officialScore: number | null;
+      status: string;
+      hasExecutiveAdjustment?: boolean;
+      evaluationPeriod: EvaluationPeriodRef;
+      components: Array<{
+        component: string;
+        weight: number;
+        score: number;
+        approvalStatus: string;
+        approvedAt: string | null;
+      }>;
+    } | null;
+  }>;
+}
+
+export interface TaskWeightReviewItem {
+  id: number;
+  taskId: number;
+  taskNumber: string;
+  taskTitle: string;
+  taskDescription?: string | null;
+  taskStatus: string;
+  completedAt: string | null;
+  evaluationPeriod?: { id: number; periodKey: string; label: string } | null;
+  project: {
+    id: number;
+    name: string;
+    teamId?: number | null;
+    teamName: string | null;
+  } | null;
+  assignee: {
+    id: number;
+    fullName: string;
+    profilePicture: string | null;
+    roleName: string;
+  };
+  isPriorityHighlight?: boolean;
+  highlightReason?: 'C_LEVEL' | 'PM' | 'SELF_ASSIGNED' | null;
+  category: string;
+  proposedWeight: number;
+  proposedXp: number;
+  approvedWeight: number | null;
+  approvedXp: number | null;
+  effectiveWeight?: number;
+  effectiveXp?: number;
+  status: TaskWeightStatus;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  proposedBy: { id: number; fullName: string; roleName: string } | null;
+  reviewedBy: { id: number; fullName: string; roleName: string } | null;
+  xpAwardedTotal: number;
+  xpTransactions: Array<{
+    id: number;
+    transactionType: string;
+    xpDelta: number;
+    previousWeight: number | null;
+    newWeight: number | null;
+    createdAt: string;
+    authorizedByName: string | null;
+  }>;
+  history: Array<{
+    id: number;
+    action: string;
+    category: string;
+    proposedWeight: number;
+    approvedWeight: number | null;
+    status: string;
+    note: string | null;
+    createdAt: string;
+    actor: { id: number; fullName: string; roleName: string } | null;
+  }>;
+}
+
+export interface TaskEvaluationDetailResponse {
+  taskId: number;
+  taskNumber: string;
+  taskTitle: string;
+  taskStatus: string;
+  completedAt: string | null;
+  assignee: { id: number; fullName: string; roleName: string };
+  project: { id: number; name: string; teamName: string | null } | null;
+  taskWeight: (TaskWeightSummary & { reviewedAt: string | null }) | null;
+  evaluation: {
+    id: number;
+    evaluationPeriod: { id: number; periodKey: string; label: string };
+    pmScore: number | null;
+    officialScore: number | null;
+    ceoDeduction?: number;
+    ceoDeductionNote?: string | null;
+    isCLevelTask?: boolean;
+    status: string;
+    pmSubmittedAt: string | null;
+    pmSubmittedByName: string | null;
+    hasExecutiveAdjustment?: boolean;
+    components: Array<{
+      id: number;
+      component: string;
+      weight: number;
+      score: number;
+      approvalStatus: string;
+      submittedAt: string;
+      approvedAt: string | null;
+      approvedByName: string | null;
+    }>;
+  } | null;
+  capabilities: {
+    canProposeWeight: boolean;
+    canReviewWeight: boolean;
+    canSubmitPmScore: boolean;
+    canReadApproveExecutive: boolean;
+    canCeoApplyDeduction?: boolean;
+    executiveComponent: string | null;
+  };
+}
+
+export interface ExecutiveTaskQueueItem {
+  id: number;
+  taskId: number;
+  taskNumber: string;
+  taskTitle: string;
+  taskDescription?: string | null;
+  completedAt: string | null;
+  component: string;
+  weight: number;
+  provisionalScore: number | null;
+  pmScore: number | null;
+  officialTaskScore: number | null;
+  ceoDeduction?: number;
+  ceoDeductionNote?: string | null;
+  isCLevelTask?: boolean;
+  approvalStatus: 'PROVISIONAL' | 'APPROVED' | 'PENDING';
+  hasExecutiveAdjustment?: boolean;
+  execAdjustmentCount?: number;
+  execComponents?: Array<{
+    component: string;
+    weight: number;
+    score: number;
+    approvedByName: string | null;
+    approvedAt: string | null;
+  }>;
+  myAdjustedScore?: number | null;
+  canReadApprove: boolean;
+  canCeoDeduct?: boolean;
+  approvedAt: string | null;
+  approvedByName: string | null;
+  submittedAt: string;
+  pmName: string | null;
+  isPriorityHighlight?: boolean;
+  highlightReason?: 'C_LEVEL' | 'PM' | 'SELF_EVALUATED' | null;
+  employee: {
+    id: number;
+    fullName: string;
+    profilePicture: string | null;
+    roleName: string;
+  };
+  projectName: string;
+  teamId?: number | null;
+  teamName: string | null;
+  evaluationPeriod: { id: number; periodKey: string; label: string } | null;
+}
+
+export interface EmployeesPerformanceResponse {
+  evaluationPeriod: EvaluationPeriodRef;
+  summary: {
+    totalEmployees: number;
+    availableCount: number;
+    pendingCount: number;
+    inactiveCount: number;
+    averageWeeklyKpi: number | null;
+    totalXp: number;
+  };
+  employees: Array<{
+    user: {
+      id: number;
+      fullName: string;
+      email: string;
+      profilePicture: string | null;
+      roleName: string;
+    };
+    xpBalance: number;
+    completedTasksCount: number;
+    weeklyKpi: {
+      status: KpiStatus;
+      preDeductionKpi: number | null;
+      deductionTotal: number;
+      finalKpi: number | null;
+    };
+    squads: Array<{
+      teamId: number;
+      teamName: string;
+      rawKpi: number | null;
+      status: KpiStatus;
+      completedTaskCount: number;
+    }>;
+  }>;
+}
+
+export interface ExecutiveWeeklyResponse {
+  evaluationPeriod: EvaluationPeriodRef | null;
+  actorComponent: string | null;
+  executives: Array<{
+    user: {
+      id: number;
+      fullName: string;
+      email: string;
+      profilePicture: string | null;
+      roleName: string;
+    };
+    executiveKpi: number | null;
+    status: 'AVAILABLE' | 'PENDING';
+    ceoOverride?: {
+      score: number;
+      weight: number;
+      note: string | null;
+      submittedAt: string;
+      evaluatorName: string | null;
+    } | null;
+    canActorSubmit: boolean;
+    components: Array<{
+      component: string;
+      weight: number;
+      score: number | null;
+      note: string | null;
+      submittedAt: string | null;
+      evaluatorName: string | null;
+      status: 'APPROVED' | 'PENDING';
+    }>;
+  }>;
+}
+
+export interface DisciplinaryActionRecord {
+  id: number;
+  user: { id: number; fullName: string; roleName: string };
+  evaluationPeriod: { id: number; periodKey: string; label: string };
+  deductionPoints: number;
+  reason: string;
+  previousKpi: number;
+  updatedKpi: number;
+  authorizedBy: { id: number; fullName: string; roleName: string } | null;
+  createdAt: string;
+}
+
+export interface KpiHistoryItem {
+  id: number;
+  eventType: string;
+  evaluationPeriod: EvaluationPeriodRef;
+  teamName: string | null;
+  task: { id: number; taskNumber: string; title: string } | null;
+  previousScore: number | null;
+  updatedScore: number | null;
+  scoreDelta: number | null;
+  pmScore: number | null;
+  componentsSnapshot: Record<
+    string,
+    { score: number; approvalStatus: string }
+  > | null;
+  reason: string | null;
+  authorizedBy: { id: number; fullName: string; roleName: string } | null;
+  createdAt: string;
 }

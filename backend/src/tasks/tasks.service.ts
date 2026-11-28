@@ -5,10 +5,16 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { EvaluationPeriodService } from '../performance/services/evaluation-period.service';
+import { XpCalculationService } from '../performance/services/xp-calculation.service';
+import { TaskWeightReviewService } from '../performance/services/task-weight-review.service';
+import { TaskEvaluationService } from '../performance/services/task-evaluation.service';
+import { WeeklyKpiService } from '../performance/services/weekly-kpi.service';
 import { AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { RequestContext } from '../common/utils/request-context.util';
 import {
@@ -108,6 +114,23 @@ const TASK_SUMMARY_INCLUDE = {
       assignments: true,
     },
   },
+  taskWeight: {
+    select: {
+      id: true,
+      category: true,
+      proposedWeight: true,
+      approvedWeight: true,
+      status: true,
+      reviewNote: true,
+    },
+  },
+  satisfactionSummary: {
+    select: {
+      pmScore: true,
+      officialScore: true,
+      status: true,
+    },
+  },
 } satisfies Prisma.TaskInclude;
 
 const TASK_DETAIL_INCLUDE = {
@@ -148,6 +171,11 @@ export class TasksService {
     private readonly prisma: PrismaService,
     private readonly auditLogsService: AuditLogsService,
     private readonly taskAuth: TaskAuthorizationService,
+    @Optional() private readonly evaluationPeriodService?: EvaluationPeriodService,
+    @Optional() private readonly xpCalculationService?: XpCalculationService,
+    @Optional() private readonly taskWeightReviewService?: TaskWeightReviewService,
+    @Optional() private readonly taskEvaluationService?: TaskEvaluationService,
+    @Optional() private readonly weeklyKpiService?: WeeklyKpiService,
   ) {}
 
   private buildFilterWhere(
@@ -192,6 +220,15 @@ export class TasksService {
       andClauses.push({ projectId: null });
     } else if (query.projectId) {
       andClauses.push({ projectId: BigInt(query.projectId) });
+    }
+
+    if (query.teamId) {
+      const teamBig = BigInt(query.teamId);
+      andClauses.push({
+        project: {
+          OR: [{ teamId: teamBig }, { teamSnapshot: { teamId: teamBig } }],
+        },
+      });
     }
 
     if (query.assignedToId) {
@@ -641,6 +678,10 @@ export class TasksService {
     }
 
     const createdId = await this.prisma.$transaction(async (tx) => {
+      const assignedPeriod = await this.evaluationPeriodService?.ensurePeriodForDate(
+        new Date(),
+        tx,
+      );
       const tempNumber = `TMP-${randomUUID().slice(0, 20)}`;
       const task = await tx.task.create({
         data: {
@@ -649,6 +690,7 @@ export class TasksService {
           description: dto.description ?? null,
           projectId: project ? project.id : null,
           assignedToId: targetUser.id,
+          ...(assignedPeriod ? { assignedPeriodId: assignedPeriod.id } : {}),
           priority: (dto.priority ?? 'MEDIUM') as TaskPriority,
           status: 'TODO',
           deadline: deadlineDate,
@@ -670,6 +712,20 @@ export class TasksService {
           isCurrent: true,
         },
       });
+
+      if (dto.weightCategory && this.taskWeightReviewService) {
+        await this.taskWeightReviewService.proposeOrReviseWeightInTx(
+          tx,
+          task.id,
+          {
+            category: dto.weightCategory,
+            proposedWeight: dto.proposedWeight,
+            note: dto.weightNote ?? null,
+          },
+          actor,
+          reqCtx,
+        );
+      }
 
       await tx.auditLog.create({
         data: {
@@ -1118,11 +1174,21 @@ export class TasksService {
     const now = new Date();
 
     await this.prisma.$transaction(async (tx) => {
+      const resolvedPeriod = existing.assignedPeriodId
+        ? { id: existing.assignedPeriodId }
+        : await this.evaluationPeriodService?.ensurePeriodForDate(
+            existing.createdAt,
+            tx,
+          );
+
       await tx.task.update({
         where: { id: existing.id },
         data: {
           status: nextStatus,
           ...(isApprove ? { completedAt: now } : { completedAt: null }),
+          ...(!existing.assignedPeriodId && resolvedPeriod
+            ? { assignedPeriodId: resolvedPeriod.id }
+            : {}),
         },
       });
 
@@ -1157,6 +1223,146 @@ export class TasksService {
           userAgent: reqCtx?.userAgent ?? null,
         },
       });
+
+      if (isApprove) {
+        await this.xpCalculationService?.reconcileTaskXpInTx(
+          tx,
+          existing.id,
+          {
+            id: ctx.actorId,
+            fullName: actor.fullName,
+            email: actor.email,
+            roleName: actor.roleName,
+          },
+          dto.feedback ?? `Task ${existing.taskNumber} completion approved`,
+          reqCtx,
+        );
+        if (resolvedPeriod) {
+          await this.weeklyKpiService?.recalculateEmployeeAndSquadKpiInTx(
+            tx,
+            existing.assignedToId,
+            resolvedPeriod.id,
+          );
+        }
+      }
+    });
+
+    if (
+      isApprove &&
+      dto.satisfactionScore !== undefined &&
+      dto.satisfactionScore !== null &&
+      this.taskEvaluationService
+    ) {
+      await this.taskEvaluationService.submitPmSatisfaction(
+        id,
+        {
+          score: dto.satisfactionScore,
+          note: dto.satisfactionNote ?? null,
+        },
+        actor,
+        reqCtx,
+      );
+    }
+
+    return this.findOne(id, actor, reqCtx);
+  }
+
+  /**
+   * Reopens a previously COMPLETED task back to IN_PROGRESS.
+   * Per confirmed policy (Decision #2), previously awarded XP is reversed via
+   * TASK_COMPLETION_REVERSAL and any existing KPI evaluation is invalidated.
+   */
+  async reopenTask(
+    id: number,
+    note: string | undefined,
+    actor: AuthenticatedUser,
+    reqCtx?: RequestContext,
+  ): Promise<TaskDetailDto> {
+    const [existing, ctx] = await Promise.all([
+      this.prisma.task.findUnique({
+        where: { id: BigInt(id) },
+        include: TASK_SUMMARY_INCLUDE,
+      }),
+      this.taskAuth.getAuthContext(actor),
+    ]);
+
+    if (!existing) {
+      throw new NotFoundException(`Task #${id} not found`);
+    }
+    if (existing.status !== 'COMPLETED') {
+      throw new BadRequestException(
+        `Only COMPLETED tasks can be reopened (current status: ${existing.status})`,
+      );
+    }
+    const projectPmId =
+      existing.project?.team?.pmId ?? existing.project?.teamSnapshot?.pmId ?? null;
+    const isTaskPm = projectPmId !== null && projectPmId === ctx.actorId;
+    if (
+      !ctx.isProtected &&
+      !ctx.hasGlobalViewAll &&
+      !(isTaskPm && ctx.effectiveSlugs.has('tasks.review'))
+    ) {
+      throw new ForbiddenException(
+        'Only authorized managers or the project PM may reopen a completed task',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.task.update({
+        where: { id: existing.id },
+        data: {
+          status: 'IN_PROGRESS',
+          completedAt: null,
+        },
+      });
+
+      if (note) {
+        await tx.taskComment.create({
+          data: {
+            taskId: existing.id,
+            userId: ctx.actorId,
+            content: `[Task Reopened] ${note}`,
+          },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: ctx.actorId,
+          userName: actor.fullName,
+          userEmail: actor.email,
+          userRole: actor.roleName,
+          module: 'TASKS',
+          action: 'STATUS_CHANGE',
+          entityType: 'Task',
+          entityId: String(existing.id),
+          description: `Reopened completed task ${existing.taskNumber}${note ? `: ${note}` : ''}`,
+          oldValues: { status: 'COMPLETED' },
+          newValues: { status: 'IN_PROGRESS', note: note ?? null },
+          ipAddress: reqCtx?.ipAddress ?? null,
+          userAgent: reqCtx?.userAgent ?? null,
+        },
+      });
+
+      await this.xpCalculationService?.reconcileTaskXpInTx(
+        tx,
+        existing.id,
+        {
+          id: ctx.actorId,
+          fullName: actor.fullName,
+          email: actor.email,
+          roleName: actor.roleName,
+        },
+        note ?? `Task ${existing.taskNumber} reopened`,
+        reqCtx,
+      );
+
+      await this.taskEvaluationService?.invalidateTaskSatisfactionInTx(
+        tx,
+        existing.id,
+        actor,
+        note ?? `Task ${existing.taskNumber} reopened`,
+      );
     });
 
     return this.findOne(id, actor, reqCtx);

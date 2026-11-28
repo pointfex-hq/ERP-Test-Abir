@@ -208,13 +208,44 @@ describe('TeamsService', () => {
       );
     });
 
-    it('rejects creating a team when PM does not hold the Project Manager role', async () => {
+    it('rejects creating a team when PM is a regular Developer (allows PM & C-level)', async () => {
       prisma.team.findFirst.mockResolvedValue(null);
       prisma.user.findUnique.mockResolvedValue(devUser);
 
       await expect(
         service.create({ name: 'Team Invalid PM', pmId: 20 }, actor, ctx),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('allows a C-level executive (e.g., CFO) to be assigned as team PM', async () => {
+      const cfoPm = {
+        ...pmUser,
+        id: BigInt(15),
+        fullName: 'MD. Ferdous Hasan Rahid',
+        roleId: BigInt(3),
+        role: { id: BigInt(3), name: 'CFO' },
+      };
+      prisma.team.findFirst.mockResolvedValue(null);
+      prisma.user.findUnique.mockResolvedValue(cfoPm);
+      prisma.user.findMany.mockResolvedValue([devUser]);
+      prisma.team.create.mockResolvedValue({ id: BigInt(105) });
+      prisma.teamMember.createMany.mockResolvedValue({ count: 1 });
+      prisma.team.findUniqueOrThrow.mockResolvedValue(
+        makeTeamEntity({
+          id: BigInt(105),
+          name: 'Team Boron',
+          pmId: cfoPm.id,
+          pm: cfoPm,
+        }),
+      );
+
+      const res = await service.create(
+        { name: 'Team Boron', pmId: 15, memberIds: [20] },
+        actor,
+        ctx,
+      );
+      expect(res.name).toBe('Team Boron');
+      expect(res.pm.id).toBe(15);
     });
 
     it('rejects creating a team with an inactive PM or inactive member', async () => {

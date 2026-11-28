@@ -294,6 +294,22 @@ export class TasksController {
     );
   }
 
+  @Post(':id/reopen')
+  @RequireAnyPermission(PERMISSIONS.TASKS_REVIEW, PERMISSIONS.TASKS_VIEW_ALL)
+  reopenTask(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: SubmitReviewDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.tasksService.reopenTask(
+      id,
+      body?.note ?? undefined,
+      actor,
+      extractRequestContext(req),
+    );
+  }
+
   @Get(':id/history')
   @RequireAnyPermission(
     PERMISSIONS.TASKS_VIEW,

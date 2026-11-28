@@ -303,6 +303,7 @@ export const ReviewTaskModal: React.FC<{
 }> = ({ task, onClose, onReviewed }) => {
   const [decision, setDecision] = useState<'APPROVE' | 'REJECT'>('APPROVE');
   const [feedback, setFeedback] = useState('');
+  const [satisfactionScore, setSatisfactionScore] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -310,6 +311,7 @@ export const ReviewTaskModal: React.FC<{
     if (task) {
       setDecision('APPROVE');
       setFeedback('');
+      setSatisfactionScore('');
       setError(null);
     }
   }, [task]);
@@ -322,12 +324,23 @@ export const ReviewTaskModal: React.FC<{
       setError('Please provide feedback explaining why changes are requested.');
       return;
     }
+    let parsedScore: number | undefined;
+    if (decision === 'APPROVE' && satisfactionScore.trim() !== '') {
+      const n = Number(satisfactionScore);
+      if (Number.isNaN(n) || n < 0 || n > 100) {
+        setError('Satisfaction score must be between 0 and 100.');
+        return;
+      }
+      parsedScore = n;
+    }
     setSubmitting(true);
     setError(null);
     try {
       const updated = await tasksApi.review(
         task.id,
         decision,
+        feedback.trim() || null,
+        parsedScore,
         feedback.trim() || null,
       );
       onReviewed(updated);
@@ -387,6 +400,24 @@ export const ReviewTaskModal: React.FC<{
             </div>
           </button>
         </div>
+
+        {decision === 'APPROVE' && (
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+              PM Satisfaction Score (0–100, Recommended)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step="0.5"
+              value={satisfactionScore}
+              onChange={(e) => setSatisfactionScore(e.target.value)}
+              placeholder="e.g., 88 (prepopulates executive components as Provisional)"
+              className={INPUT_CLASS}
+            />
+          </div>
+        )}
 
         <div>
           <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">

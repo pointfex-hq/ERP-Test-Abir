@@ -5,8 +5,14 @@ import {
   AssignableUserSummary,
   AuditLogDetail,
   AuditLogFilterOptions,
+  DisciplinaryActionRecord,
   EligibleTaskProject,
+  EmployeesPerformanceResponse,
+  EvaluationPeriodRef,
+  ExecutiveTaskQueueItem,
+  ExecutiveWeeklyResponse,
   IndividualGrantItem,
+  KpiHistoryItem,
   LoginResponse,
   ModuleWithPermissions,
   PaginatedAuditLogsResponse,
@@ -14,6 +20,7 @@ import {
   PaginatedTasksResponse,
   PaginatedTeamsResponse,
   PaginatedUsersResponse,
+  PerformanceProfileResponse,
   ProjectDetail,
   ProjectMilestone,
   ProjectMilestoneStatus,
@@ -30,10 +37,13 @@ import {
   TaskCommentItem,
   TaskDelegationGrant,
   TaskDetail,
+  TaskEvaluationDetailResponse,
   TaskManagementOverview,
   TaskPriority,
   TaskStatus,
   TaskUserRef,
+  TaskWeightCategory,
+  TaskWeightReviewItem,
   TeamDetail,
   TeamStats,
   TeamStatus,
@@ -41,6 +51,7 @@ import {
   TeamUserSummary,
   User,
   UserStatus,
+  XpHistoryResponse,
 } from '../types';
 
 const TOKEN_STORAGE_KEY = 'pointfex_erp_token';
@@ -657,6 +668,7 @@ export interface ListTasksParams {
   status?: TaskStatus | '';
   priority?: TaskPriority | '';
   projectId?: number;
+  teamId?: number;
   assignedToId?: number;
   assignedToRoleId?: number;
   assignedByMe?: boolean;
@@ -676,6 +688,9 @@ export interface CreateTaskPayload {
   priority?: TaskPriority;
   deadline?: string | null;
   assignmentNote?: string | null;
+  weightCategory?: TaskWeightCategory;
+  proposedWeight?: number;
+  weightNote?: string | null;
 }
 
 export interface UpdateTaskPayload {
@@ -799,10 +814,20 @@ export const tasksApi = {
     id: number,
     decision: 'APPROVE' | 'REJECT',
     feedback?: string | null,
+    satisfactionScore?: number,
+    satisfactionNote?: string | null,
   ): Promise<TaskDetail> {
     const { data } = await apiClient.post<TaskDetail>(`/tasks/${id}/review`, {
       decision,
       feedback: feedback || null,
+      ...(satisfactionScore !== undefined ? { satisfactionScore } : {}),
+      ...(satisfactionNote ? { satisfactionNote } : {}),
+    });
+    return data;
+  },
+  async reopen(id: number, note?: string | null): Promise<TaskDetail> {
+    const { data } = await apiClient.post<TaskDetail>(`/tasks/${id}/reopen`, {
+      note: note || null,
     });
     return data;
   },
@@ -886,6 +911,199 @@ export const tasksApi = {
   async revokeDelegation(grantId: number): Promise<{ message: string }> {
     const { data } = await apiClient.delete<{ message: string }>(
       `/tasks/delegations/${grantId}`,
+    );
+    return data;
+  },
+};
+
+export const performanceApi = {
+  async listPeriods(): Promise<EvaluationPeriodRef[]> {
+    const { data } = await apiClient.get<EvaluationPeriodRef[]>(
+      '/performance/periods',
+    );
+    return data;
+  },
+  async getMyPerformance(): Promise<PerformanceProfileResponse> {
+    const { data } =
+      await apiClient.get<PerformanceProfileResponse>('/performance/me');
+    return data;
+  },
+  async getMyXpHistory(): Promise<XpHistoryResponse> {
+    const { data } = await apiClient.get<XpHistoryResponse>(
+      '/performance/me/xp-history',
+    );
+    return data;
+  },
+  async getMyKpiHistory(): Promise<KpiHistoryItem[]> {
+    const { data } = await apiClient.get<KpiHistoryItem[]>(
+      '/performance/me/kpi-history',
+    );
+    return data;
+  },
+  async getLeaderboard(params?: {
+    evaluationPeriodId?: number;
+    teamId?: number;
+    projectId?: number;
+  }): Promise<EmployeesPerformanceResponse> {
+    const { data } = await apiClient.get<EmployeesPerformanceResponse>(
+      '/performance/leaderboard',
+      { params },
+    );
+    return data;
+  },
+  async listEmployees(params?: {
+    evaluationPeriodId?: number;
+    teamId?: number;
+    projectId?: number;
+  }): Promise<EmployeesPerformanceResponse> {
+    const { data } = await apiClient.get<EmployeesPerformanceResponse>(
+      '/performance/employees',
+      { params },
+    );
+    return data;
+  },
+  async getEmployeePerformance(id: number): Promise<PerformanceProfileResponse> {
+    const { data } = await apiClient.get<PerformanceProfileResponse>(
+      `/performance/employees/${id}`,
+    );
+    return data;
+  },
+  async getEmployeeKpiHistory(id: number): Promise<KpiHistoryItem[]> {
+    const { data } = await apiClient.get<KpiHistoryItem[]>(
+      `/performance/employees/${id}/kpi-history`,
+    );
+    return data;
+  },
+  async listTaskWeights(params?: {
+    status?: string;
+    projectId?: number;
+    teamId?: number;
+  }): Promise<TaskWeightReviewItem[]> {
+    const { data } = await apiClient.get<TaskWeightReviewItem[]>(
+      '/performance/task-weights',
+      { params },
+    );
+    return data;
+  },
+  async proposeTaskWeight(
+    taskId: number,
+    payload: {
+      category: TaskWeightCategory;
+      proposedWeight?: number;
+      note?: string | null;
+    },
+  ) {
+    const { data } = await apiClient.post(
+      `/performance/tasks/${taskId}/weight`,
+      payload,
+    );
+    return data;
+  },
+  async reviewTaskWeight(
+    weightId: number,
+    payload: {
+      decision: 'APPROVE' | 'MODIFY';
+      approvedWeight?: number;
+      reviewNote?: string | null;
+    },
+  ) {
+    const { data } = await apiClient.patch(
+      `/performance/task-weights/${weightId}/review`,
+      payload,
+    );
+    return data;
+  },
+  async getTaskEvaluation(
+    taskId: number,
+  ): Promise<TaskEvaluationDetailResponse> {
+    const { data } = await apiClient.get<TaskEvaluationDetailResponse>(
+      `/performance/tasks/${taskId}/evaluations`,
+    );
+    return data;
+  },
+  async submitPmEvaluation(
+    taskId: number,
+    payload: { score: number; note?: string | null },
+  ): Promise<TaskEvaluationDetailResponse> {
+    const { data } = await apiClient.post<TaskEvaluationDetailResponse>(
+      `/performance/tasks/${taskId}/evaluation`,
+      payload,
+    );
+    return data;
+  },
+  async listExecutiveTaskQueue(params?: {
+    evaluationPeriodId?: number;
+    teamId?: number;
+    projectId?: number;
+  }): Promise<ExecutiveTaskQueueItem[]> {
+    const { data } = await apiClient.get<ExecutiveTaskQueueItem[]>(
+      '/performance/executive-task-queue',
+      { params },
+    );
+    return data;
+  },
+  async readApproveExecutiveEvaluation(
+    taskId: number,
+    payload?: { score?: number; note?: string | null },
+  ): Promise<TaskEvaluationDetailResponse> {
+    const { data } = await apiClient.post<TaskEvaluationDetailResponse>(
+      `/performance/tasks/${taskId}/executive-evaluation/read-approve`,
+      payload ?? {},
+    );
+    return data;
+  },
+  async applyCeoTaskDeduction(
+    taskId: number,
+    payload: { deductionPoints: number; note?: string | null },
+  ): Promise<TaskEvaluationDetailResponse> {
+    const { data } = await apiClient.post<TaskEvaluationDetailResponse>(
+      `/performance/tasks/${taskId}/ceo-deduction`,
+      payload,
+    );
+    return data;
+  },
+  async listDisciplinaryActions(params?: {
+    userId?: number;
+    evaluationPeriodId?: number;
+  }): Promise<DisciplinaryActionRecord[]> {
+    const { data } = await apiClient.get<DisciplinaryActionRecord[]>(
+      '/performance/disciplinary-actions',
+      { params },
+    );
+    return data;
+  },
+  async issueDisciplinaryDeduction(payload: {
+    userId: number;
+    evaluationPeriodId: number;
+    deductionPoints: number;
+    reason: string;
+  }) {
+    const { data } = await apiClient.post(
+      '/performance/disciplinary-actions',
+      payload,
+    );
+    return data;
+  },
+  async listExecutiveWeekly(
+    evaluationPeriodId?: number,
+  ): Promise<ExecutiveWeeklyResponse> {
+    const { data } = await apiClient.get<ExecutiveWeeklyResponse>(
+      '/performance/executive-evaluations',
+      {
+        params: evaluationPeriodId ? { evaluationPeriodId } : {},
+      },
+    );
+    return data;
+  },
+  async submitExecutiveWeekly(payload: {
+    targetUserId: number;
+    evaluationPeriodId: number;
+    score: number;
+    note?: string | null;
+  }) {
+    const { data } = await apiClient.post(
+      '/performance/executive-evaluations',
+      payload,
     );
     return data;
   },

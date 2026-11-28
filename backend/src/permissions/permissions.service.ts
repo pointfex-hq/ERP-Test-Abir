@@ -57,6 +57,7 @@ const NAVBAR_MODULE_ORDER = [
   'projects',
   'roles_permissions',
   'tasks',
+  'performance',
   'audit_logs',
 ];
 

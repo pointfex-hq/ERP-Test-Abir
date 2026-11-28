@@ -158,14 +158,31 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                         {task.title}
                       </h4>
 
-                      {/* Project */}
-                      <div className="mt-2 flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400">
-                        <FolderKanban className="h-3 w-3 shrink-0 text-gray-400" />
-                        <span className="truncate">
-                          {task.project
-                            ? task.project.name
-                            : 'General / Company Task'}
+                      {/* Project + Weight Status */}
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] text-gray-500 dark:text-gray-400">
+                        <span className="inline-flex min-w-0 items-center gap-1">
+                          <FolderKanban className="h-3 w-3 shrink-0 text-gray-400" />
+                          <span className="truncate">
+                            {task.project
+                              ? task.project.name
+                              : 'General / Company Task'}
+                          </span>
                         </span>
+                        {task.taskWeight && (
+                          <span
+                            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              task.taskWeight.status === 'APPROVED'
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                : task.taskWeight.status === 'REJECTED'
+                                  ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
+                                  : 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
+                            }`}
+                          >
+                            {task.taskWeight.approvedXp ??
+                              task.taskWeight.proposedXp}{' '}
+                            XP · {task.taskWeight.status}
+                          </span>
+                        )}
                       </div>
 
                       {/* Footer: Deadline & Assigned By / Assignee */}

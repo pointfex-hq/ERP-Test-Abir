@@ -205,6 +205,19 @@ export type TaskSummaryEntity = Task & {
     attachments: number;
     assignments: number;
   };
+  taskWeight?: {
+    id: bigint;
+    category: string;
+    proposedWeight: number;
+    approvedWeight: number | null;
+    status: string;
+    reviewNote: string | null;
+  } | null;
+  satisfactionSummary?: {
+    pmScore: number | null;
+    officialScore: number | null;
+    status: string;
+  } | null;
 };
 
 export function isTaskOverdue(
@@ -238,6 +251,21 @@ export class TaskSummaryDto {
   createdAt!: Date;
   updatedAt!: Date;
   capabilities?: TaskCapabilitiesDto;
+  taskWeight?: {
+    id: number;
+    category: string;
+    proposedWeight: number;
+    proposedXp: number;
+    approvedWeight: number | null;
+    approvedXp: number | null;
+    status: string;
+    reviewNote: string | null;
+  } | null;
+  satisfaction?: {
+    pmScore: number | null;
+    officialScore: number | null;
+    status: string;
+  } | null;
 
   static fromEntity(
     task: TaskSummaryEntity,
@@ -269,6 +297,28 @@ export class TaskSummaryDto {
       assignmentCount: task._count?.assignments ?? task.assignments.length,
       createdAt: task.createdAt,
       updatedAt: task.updatedAt,
+      taskWeight: task.taskWeight
+        ? {
+            id: Number(task.taskWeight.id),
+            category: task.taskWeight.category,
+            proposedWeight: task.taskWeight.proposedWeight,
+            proposedXp: Math.round(task.taskWeight.proposedWeight * 10),
+            approvedWeight: task.taskWeight.approvedWeight,
+            approvedXp:
+              task.taskWeight.approvedWeight !== null
+                ? Math.round(task.taskWeight.approvedWeight * 10)
+                : null,
+            status: task.taskWeight.status,
+            reviewNote: task.taskWeight.reviewNote ?? null,
+          }
+        : null,
+      satisfaction: task.satisfactionSummary
+        ? {
+            pmScore: task.satisfactionSummary.pmScore,
+            officialScore: task.satisfactionSummary.officialScore,
+            status: task.satisfactionSummary.status,
+          }
+        : null,
       ...(capabilities ? { capabilities } : {}),
     };
   }

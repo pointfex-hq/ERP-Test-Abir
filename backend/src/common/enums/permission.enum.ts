@@ -41,6 +41,8 @@ export const PERMISSIONS = {
   TASKS_CREATE: 'tasks.create',
   TASKS_ASSIGN_TO_PM: 'tasks.assign_to_pm',
   TASKS_ASSIGN_TO_MEMBER: 'tasks.assign_to_member',
+  TASKS_ASSIGN_GENERAL: 'tasks.assign_general',
+  TASKS_REVIEW_GENERAL: 'tasks.review_general',
   TASKS_DELEGATE: 'tasks.delegate',
   TASKS_MANAGE_TEAM_TASKS: 'tasks.manage_team_tasks',
   TASKS_UPDATE: 'tasks.update',
@@ -52,6 +54,19 @@ export const PERMISSIONS = {
   TASKS_MANAGE_COMMENTS: 'tasks.manage_comments',
   TASKS_MANAGE_ATTACHMENTS: 'tasks.manage_attachments',
   TASKS_VIEW_ALL: 'tasks.view_all',
+
+  PERFORMANCE_VIEW_OWN: 'performance.view_own',
+  PERFORMANCE_VIEW_TEAM: 'performance.view_team',
+  PERFORMANCE_VIEW_ALL: 'performance.view_all',
+  PERFORMANCE_SUBMIT_TASK_EVALUATION: 'performance.submit_task_evaluation',
+  PERFORMANCE_APPROVE_TASK_EVALUATION: 'performance.approve_task_evaluation',
+  PERFORMANCE_CEO_TASK_DEDUCTION: 'performance.ceo_task_deduction',
+  PERFORMANCE_REVIEW_TASK_WEIGHTS: 'performance.review_task_weights',
+  PERFORMANCE_MODIFY_TASK_WEIGHTS: 'performance.modify_task_weights',
+  PERFORMANCE_MANAGE_DISCIPLINARY_ACTIONS:
+    'performance.manage_disciplinary_actions',
+  PERFORMANCE_VIEW_HISTORY: 'performance.view_history',
+  PERFORMANCE_VIEW_ANALYTICS: 'performance.view_analytics',
 } as const;
 
 export type PermissionSlug = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
