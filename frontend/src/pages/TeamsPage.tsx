@@ -21,7 +21,11 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { extractApiErrorMessage, teamsApi } from '../api/client';
+import {
+  extractApiErrorMessage,
+  isConflictError,
+  teamsApi,
+} from '../api/client';
 import {
   PERMISSIONS,
   PaginationMeta,
@@ -99,6 +103,7 @@ export const TeamsPage: React.FC = () => {
   const [undissolveError, setUndissolveError] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<TeamSummary | null>(null);
+  const [deleteForceMode, setDeleteForceMode] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -200,17 +205,21 @@ export const TeamsPage: React.FC = () => {
     }
   };
 
-  const handleDeleteConfirm = async () => {
+  const handleDeleteConfirm = async (force = false) => {
     if (!deleteTarget) return;
     setDeleting(true);
     setDeleteError(null);
     try {
       const deletedName = deleteTarget.name;
-      await teamsApi.remove(deleteTarget.id);
+      await teamsApi.remove(deleteTarget.id, force);
       setDeleteTarget(null);
+      setDeleteForceMode(false);
       setSuccessMessage(`Team "${deletedName}" permanently deleted.`);
       await loadTeams();
     } catch (err) {
+      if (!force && isConflictError(err)) {
+        setDeleteForceMode(true);
+      }
       setDeleteError(extractApiErrorMessage(err));
     } finally {
       setDeleting(false);
@@ -239,9 +248,6 @@ export const TeamsPage: React.FC = () => {
           <h2 className="text-xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
             Team Directory
           </h2>
-          <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-            Temporary project-based teams, Project Managers, and membership records.
-          </p>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -411,9 +417,6 @@ export const TeamsPage: React.FC = () => {
                       </Link>
                       <TeamStatusBadge status={team.status} />
                     </div>
-                    <p className="mt-1 line-clamp-1 text-xs text-gray-500 dark:text-gray-400">
-                      {team.description || 'No description'}
-                    </p>
                     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                       <span
                         className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
@@ -430,7 +433,61 @@ export const TeamsPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-gray-200/70 pt-3 dark:border-[#242934]">
+                  <div className="mt-3.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-gray-200/70 pt-3 dark:border-[#242934]">
+                    {!isDissolved && canUpdate && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(team)}
+                        title="Edit team"
+                        aria-label="Edit team"
+                        className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    )}
+                    {!isDissolved && canDissolve && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDissolveError(null);
+                          setDissolveTarget(team);
+                        }}
+                        title="Dissolve team"
+                        aria-label="Dissolve team"
+                        className="rounded-lg p-1.5 text-amber-600 transition hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-500/15"
+                      >
+                        <Archive className="h-4 w-4" />
+                      </button>
+                    )}
+                    {isDissolved && canDissolve && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUndissolveError(null);
+                          setUndissolveTarget(team);
+                        }}
+                        title="Undissolve team"
+                        aria-label="Undissolve team"
+                        className="rounded-lg p-1.5 text-emerald-600 transition hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteForceMode(false);
+                          setDeleteError(null);
+                          setDeleteTarget(team);
+                        }}
+                        title="Delete team permanently"
+                        aria-label="Delete team permanently"
+                        className="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                     <Link
                       to={`/teams/${team.id}`}
                       className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-gray-800 dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
@@ -438,62 +495,6 @@ export const TeamsPage: React.FC = () => {
                       <span>Details</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
-
-                    <div className="flex items-center gap-1">
-                      {!isDissolved && canUpdate && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(team)}
-                          title="Edit team"
-                          aria-label="Edit team"
-                          className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                      )}
-                      {!isDissolved && canDissolve && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDissolveError(null);
-                            setDissolveTarget(team);
-                          }}
-                          title="Dissolve team"
-                          aria-label="Dissolve team"
-                          className="rounded-lg p-1.5 text-amber-600 transition hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-500/15"
-                        >
-                          <Archive className="h-4 w-4" />
-                        </button>
-                      )}
-                      {isDissolved && canDissolve && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUndissolveError(null);
-                            setUndissolveTarget(team);
-                          }}
-                          title="Undissolve team"
-                          aria-label="Undissolve team"
-                          className="rounded-lg p-1.5 text-emerald-600 transition hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                        </button>
-                      )}
-                      {!isDissolved && canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeleteError(null);
-                            setDeleteTarget(team);
-                          }}
-                          title="Delete team permanently"
-                          aria-label="Delete team permanently"
-                          className="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
                   </div>
                 </div>
               );
@@ -635,9 +636,6 @@ export const TeamsPage: React.FC = () => {
                           >
                             {team.name}
                           </Link>
-                          <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                            {team.description || 'No description'}
-                          </p>
                         </td>
 
                         <td className="px-4 py-3.5 align-middle">
@@ -692,14 +690,7 @@ export const TeamsPage: React.FC = () => {
                         </td>
 
                         <td className="px-4 py-3.5 align-middle text-right">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            <Link
-                              to={`/teams/${team.id}`}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-gray-800 dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
-                            >
-                              <span>Details</span>
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </Link>
+                          <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                             {!isDissolved && canUpdate && (
                               <button
                                 type="button"
@@ -739,10 +730,11 @@ export const TeamsPage: React.FC = () => {
                                 <RotateCcw className="h-4 w-4" />
                               </button>
                             )}
-                            {!isDissolved && canDelete && (
+                            {canDelete && (
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setDeleteForceMode(false);
                                   setDeleteError(null);
                                   setDeleteTarget(team);
                                 }}
@@ -753,6 +745,13 @@ export const TeamsPage: React.FC = () => {
                                 <Trash2 className="h-4 w-4" />
                               </button>
                             )}
+                            <Link
+                              to={`/teams/${team.id}`}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-gray-800 dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
+                            >
+                              <span>Details</span>
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
                           </div>
                         </td>
                       </tr>
@@ -779,11 +778,6 @@ export const TeamsPage: React.FC = () => {
                         >
                           {team.name}
                         </Link>
-                        {team.description && (
-                          <p className="mt-0.5 line-clamp-2 text-xs text-gray-500 dark:text-gray-400">
-                            {team.description}
-                          </p>
-                        )}
                       </div>
                       <TeamStatusBadge status={team.status} />
                     </div>
@@ -810,13 +804,6 @@ export const TeamsPage: React.FC = () => {
                         Created {formatDate(team.createdAt)}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Link
-                          to={`/teams/${team.id}`}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1 text-xs font-semibold text-white dark:bg-amber-500 dark:text-[#111317]"
-                        >
-                          <span>Details</span>
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
                         {!isDissolved && canUpdate && (
                           <button
                             type="button"
@@ -856,10 +843,11 @@ export const TeamsPage: React.FC = () => {
                             <RotateCcw className="h-4 w-4" />
                           </button>
                         )}
-                        {!isDissolved && canDelete && (
+                        {canDelete && (
                           <button
                             type="button"
                             onClick={() => {
+                              setDeleteForceMode(false);
                               setDeleteError(null);
                               setDeleteTarget(team);
                             }}
@@ -870,6 +858,13 @@ export const TeamsPage: React.FC = () => {
                             <Trash2 className="h-4 w-4" />
                           </button>
                         )}
+                        <Link
+                          to={`/teams/${team.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1 text-xs font-semibold text-white dark:bg-amber-500 dark:text-[#111317]"
+                        >
+                          <span>Details</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
                       </div>
                     </div>
                   </div>
@@ -960,12 +955,19 @@ export const TeamsPage: React.FC = () => {
       {/* Permanent Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={() => void handleDeleteConfirm()}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteForceMode(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleDeleteConfirm(false)}
+        onForceConfirm={() => void handleDeleteConfirm(true)}
+        forceMode={deleteForceMode}
+        forceConfirmText={deleteTarget?.name ?? ''}
         title="Delete Team Permanently"
         message={
           deleteTarget
-            ? `Permanently delete "${deleteTarget.name}"? This action cannot be undone and will remove all ${deleteTarget.memberCount} membership assignment(s). Only unused teams with no active or historical project records can be deleted; used teams should be dissolved instead.`
+            ? `Permanently delete "${deleteTarget.name}"? This action cannot be undone and will remove all ${deleteTarget.memberCount} membership assignment(s).`
             : ''
         }
         confirmLabel="Delete Permanently"

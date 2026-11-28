@@ -13,6 +13,8 @@ import { TeamsPage } from './pages/TeamsPage';
 import { TeamDetailsPage } from './pages/TeamDetailsPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectDetailsPage } from './pages/ProjectDetailsPage';
+import { TasksPage } from './pages/TasksPage';
+import { TaskDetailsPage } from './pages/TaskDetailsPage';
 import { PERMISSIONS } from './types';
 import { hasAnyPermission, hasPermission } from './utils/permissions';
 
@@ -63,6 +65,9 @@ const DefaultLandingRedirect: React.FC = () => {
   if (hasPermission(user, PERMISSIONS.PROJECTS_VIEW)) {
     return <Navigate to="/projects" replace />;
   }
+  if (hasPermission(user, PERMISSIONS.TASKS_VIEW)) {
+    return <Navigate to="/tasks" replace />;
+  }
   return <Navigate to="/settings" replace />;
 };
 
@@ -103,15 +108,8 @@ export const App: React.FC = () => {
               <Route path="teams/:id" element={<TeamDetailsPage />} />
               <Route path="projects" element={<ProjectsPage />} />
               <Route path="projects/:id" element={<ProjectDetailsPage />} />
-              <Route
-                path="tasks"
-                element={
-                  <PlaceholderPage
-                    title="Tasks"
-                    description="Task management will be added in a future phase."
-                  />
-                }
-              />
+              <Route path="tasks" element={<TasksPage />} />
+              <Route path="tasks/:id" element={<TaskDetailsPage />} />
               <Route
                 path="finance"
                 element={

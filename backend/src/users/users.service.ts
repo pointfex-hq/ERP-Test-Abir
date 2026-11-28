@@ -515,6 +515,7 @@ export class UsersService {
     id: number,
     actor: AuthenticatedUser,
     ctx?: RequestContext,
+    force = false,
   ): Promise<{ message: string }> {
     const user = await this.prisma.user.findUnique({
       where: { id: BigInt(id) },
@@ -545,8 +546,61 @@ export class UsersService {
       throw new ForbiddenException('You cannot delete your own account');
     }
 
-    await this.prisma.user.delete({
-      where: { id: BigInt(id) },
+    const [managedTeamsCount, membershipsCount, assignedTasksCount] =
+      await Promise.all([
+        this.prisma.team.count({ where: { pmId: user.id } }),
+        this.prisma.teamMember.count({ where: { userId: user.id } }),
+        this.prisma.task.count({ where: { assignedToId: user.id } }),
+      ]);
+
+    const blockers: string[] = [];
+    if (managedTeamsCount > 0) {
+      blockers.push(`leads ${managedTeamsCount} team(s) as PM`);
+    }
+    if (membershipsCount > 0) {
+      blockers.push(`belongs to ${membershipsCount} team(s)`);
+    }
+    if (assignedTasksCount > 0) {
+      blockers.push(`has ${assignedTasksCount} assigned task(s)`);
+    }
+
+    if (blockers.length > 0 && !force) {
+      throw new ConflictException(
+        `Cannot delete "${user.fullName}" because this employee ${blockers.join(', ')}.`,
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      if (force) {
+        const managedTeams = await tx.team.findMany({
+          where: { pmId: user.id },
+          select: { id: true },
+        });
+        if (managedTeams.length > 0) {
+          const teamIds = managedTeams.map((t) => t.id);
+          await tx.project.updateMany({
+            where: { teamId: { in: teamIds } },
+            data: { teamId: null },
+          });
+          await tx.team.deleteMany({
+            where: { id: { in: teamIds } },
+          });
+        }
+
+        await tx.teamMember.deleteMany({ where: { userId: user.id } });
+        await tx.taskComment.deleteMany({ where: { userId: user.id } });
+        await tx.taskAttachment.deleteMany({ where: { uploadedById: user.id } });
+        await tx.task.deleteMany({ where: { assignedToId: user.id } });
+        await tx.taskAssignment.deleteMany({
+          where: {
+            OR: [{ assignedById: user.id }, { assignedToId: user.id }],
+          },
+        });
+      }
+
+      await tx.user.delete({
+        where: { id: BigInt(id) },
+      });
     });
 
     await this.auditLogsService.record({
@@ -558,13 +612,16 @@ export class UsersService {
       action: 'DELETE',
       entityType: 'User',
       entityId: user.id,
-      description: `Deleted user ${user.fullName} (${user.email})`,
+      description: force
+        ? `Force deleted user ${user.fullName} (${user.email})`
+        : `Deleted user ${user.fullName} (${user.email})`,
       oldValues: {
         fullName: user.fullName,
         email: user.email,
         phone: user.phone,
         roleName: user.role.name,
         status: user.status,
+        forced: force,
       },
       ipAddress: ctx?.ipAddress,
       userAgent: ctx?.userAgent,

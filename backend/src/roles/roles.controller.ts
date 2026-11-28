@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -69,7 +70,13 @@ export class RolesController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
+    @Query('force') force?: string,
   ): Promise<{ message: string }> {
-    return this.rolesService.remove(id, actor, extractRequestContext(req));
+    return this.rolesService.remove(
+      id,
+      actor,
+      extractRequestContext(req),
+      force === 'true',
+    );
   }
 }

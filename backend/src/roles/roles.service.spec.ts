@@ -16,6 +16,7 @@ describe('RolesService', () => {
       update: jest.Mock;
       delete: jest.Mock;
     };
+    $transaction: jest.Mock;
   };
   let auditLogsService: { record: jest.Mock };
 
@@ -42,6 +43,7 @@ describe('RolesService', () => {
         update: jest.fn(),
         delete: jest.fn(),
       },
+      $transaction: jest.fn(async (cb: any) => cb(prisma)),
     };
     auditLogsService = { record: jest.fn().mockResolvedValue(undefined) };
     rolesService = new RolesService(

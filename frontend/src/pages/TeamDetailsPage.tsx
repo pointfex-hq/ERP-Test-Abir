@@ -19,7 +19,11 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { extractApiErrorMessage, teamsApi } from '../api/client';
+import {
+  extractApiErrorMessage,
+  isConflictError,
+  teamsApi,
+} from '../api/client';
 import { PERMISSIONS, TeamDetail, TeamUserSummary } from '../types';
 import { hasPermission } from '../utils/permissions';
 import { Avatar } from '../components/Avatar';
@@ -83,6 +87,7 @@ export const TeamDetailsPage: React.FC = () => {
   const [undissolveError, setUndissolveError] = useState<string | null>(null);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteForceMode, setDeleteForceMode] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -189,15 +194,19 @@ export const TeamDetailsPage: React.FC = () => {
     }
   };
 
-  const handleConfirmDelete = async () => {
+  const handleConfirmDelete = async (force = false) => {
     if (!team) return;
     setDeleting(true);
     setDeleteError(null);
     try {
-      await teamsApi.remove(team.id);
+      await teamsApi.remove(team.id, force);
       setDeleteOpen(false);
+      setDeleteForceMode(false);
       navigate('/teams', { replace: true });
     } catch (err) {
+      if (!force && isConflictError(err)) {
+        setDeleteForceMode(true);
+      }
       setDeleteError(extractApiErrorMessage(err));
     } finally {
       setDeleting(false);
@@ -319,10 +328,11 @@ export const TeamDetailsPage: React.FC = () => {
             </button>
           )}
 
-          {!isDissolved && !team.currentProject && canDelete && (
+          {canDelete && (
             <button
               type="button"
               onClick={() => {
+                setDeleteForceMode(false);
                 setDeleteError(null);
                 setDeleteOpen(true);
               }}
@@ -822,10 +832,17 @@ export const TeamDetailsPage: React.FC = () => {
       {/* Delete Team Permanently Confirm */}
       <ConfirmDialog
         isOpen={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
-        onConfirm={() => void handleConfirmDelete()}
+        onClose={() => {
+          setDeleteOpen(false);
+          setDeleteForceMode(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleConfirmDelete(false)}
+        onForceConfirm={() => void handleConfirmDelete(true)}
+        forceMode={deleteForceMode}
+        forceConfirmText={team.name}
         title="Delete Team Permanently"
-        message={`Permanently delete "${team.name}"? This action cannot be undone and will remove all ${team.members.length} membership assignment(s). Only unused teams with no active or historical project records can be deleted; used teams should be dissolved instead.`}
+        message={`Permanently delete "${team.name}"? This action cannot be undone and will remove all ${team.members.length} membership assignment(s).`}
         confirmLabel="Delete Permanently"
         isLoading={deleting}
         error={deleteError}

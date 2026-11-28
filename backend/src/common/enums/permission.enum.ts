@@ -36,6 +36,22 @@ export const PERMISSIONS = {
   PROJECTS_MANAGE_RESOURCES: 'projects.manage_resources',
   PROJECTS_MANAGE_MILESTONES: 'projects.manage_milestones',
   PROJECTS_VIEW_HISTORY: 'projects.view_history',
+
+  TASKS_VIEW: 'tasks.view',
+  TASKS_CREATE: 'tasks.create',
+  TASKS_ASSIGN_TO_PM: 'tasks.assign_to_pm',
+  TASKS_ASSIGN_TO_MEMBER: 'tasks.assign_to_member',
+  TASKS_DELEGATE: 'tasks.delegate',
+  TASKS_MANAGE_TEAM_TASKS: 'tasks.manage_team_tasks',
+  TASKS_UPDATE: 'tasks.update',
+  TASKS_CHANGE_STATUS: 'tasks.change_status',
+  TASKS_SUBMIT_REVIEW: 'tasks.submit_review',
+  TASKS_REVIEW: 'tasks.review',
+  TASKS_DELETE: 'tasks.delete',
+  TASKS_VIEW_HISTORY: 'tasks.view_history',
+  TASKS_MANAGE_COMMENTS: 'tasks.manage_comments',
+  TASKS_MANAGE_ATTACHMENTS: 'tasks.manage_attachments',
+  TASKS_VIEW_ALL: 'tasks.view_all',
 } as const;
 
 export type PermissionSlug = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

@@ -40,6 +40,22 @@ export const PERMISSIONS = {
   PROJECTS_MANAGE_RESOURCES: 'projects.manage_resources',
   PROJECTS_MANAGE_MILESTONES: 'projects.manage_milestones',
   PROJECTS_VIEW_HISTORY: 'projects.view_history',
+
+  TASKS_VIEW: 'tasks.view',
+  TASKS_CREATE: 'tasks.create',
+  TASKS_ASSIGN_TO_PM: 'tasks.assign_to_pm',
+  TASKS_ASSIGN_TO_MEMBER: 'tasks.assign_to_member',
+  TASKS_DELEGATE: 'tasks.delegate',
+  TASKS_MANAGE_TEAM_TASKS: 'tasks.manage_team_tasks',
+  TASKS_UPDATE: 'tasks.update',
+  TASKS_CHANGE_STATUS: 'tasks.change_status',
+  TASKS_SUBMIT_REVIEW: 'tasks.submit_review',
+  TASKS_REVIEW: 'tasks.review',
+  TASKS_DELETE: 'tasks.delete',
+  TASKS_VIEW_HISTORY: 'tasks.view_history',
+  TASKS_MANAGE_COMMENTS: 'tasks.manage_comments',
+  TASKS_MANAGE_ATTACHMENTS: 'tasks.manage_attachments',
+  TASKS_VIEW_ALL: 'tasks.view_all',
 } as const;
 
 export type Permission = string;
@@ -420,4 +436,192 @@ export interface AssignableTeam {
     name: string;
     status: ProjectStatus;
   } | null;
+}
+
+export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+
+export type TaskStatus =
+  | 'TODO'
+  | 'IN_PROGRESS'
+  | 'IN_REVIEW'
+  | 'COMPLETED'
+  | 'BLOCKED'
+  | 'CANCELLED';
+
+export type TaskAttachmentType =
+  | 'DOCUMENT'
+  | 'DESIGN'
+  | 'CODE'
+  | 'SPREADSHEET'
+  | 'LINK'
+  | 'OTHER';
+
+export interface TaskUserRef {
+  id: number;
+  fullName: string;
+  email: string;
+  profilePicture: string | null;
+  roleName: string;
+}
+
+export interface TaskProjectRef {
+  id: number;
+  name: string;
+  status: string;
+  teamId: number | null;
+  teamName: string | null;
+  pmId: number | null;
+  pmName: string | null;
+}
+
+export interface TaskAssignmentItem {
+  id: number;
+  taskId: number;
+  assignedBy: TaskUserRef;
+  assignedTo: TaskUserRef;
+  assignmentNote: string | null;
+  assignedAt: string;
+  isCurrent: boolean;
+}
+
+export interface TaskCommentItem {
+  id: number;
+  taskId: number;
+  author: TaskUserRef;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaskAttachmentItem {
+  id: number;
+  taskId: number;
+  uploadedBy: TaskUserRef;
+  fileName: string;
+  fileUrl: string;
+  fileType: TaskAttachmentType;
+  fileSize: number | null;
+  createdAt: string;
+}
+
+export interface TaskCapabilities {
+  canEdit: boolean;
+  canReassign: boolean;
+  canChangeStatus: boolean;
+  canSubmitReview: boolean;
+  canReview: boolean;
+  canDelete: boolean;
+  canCancel: boolean;
+  canComment: boolean;
+  canAttach: boolean;
+}
+
+export interface TaskSummary {
+  id: number;
+  taskNumber: string;
+  title: string;
+  description: string | null;
+  projectId: number | null;
+  project: TaskProjectRef | null;
+  assignedToId: number;
+  assignedTo: TaskUserRef;
+  assignedBy: TaskUserRef | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  deadline: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  isOverdue: boolean;
+  commentCount: number;
+  attachmentCount: number;
+  assignmentCount: number;
+  createdAt: string;
+  updatedAt: string;
+  capabilities?: TaskCapabilities;
+}
+
+export interface TaskDetail extends TaskSummary {
+  capabilities: TaskCapabilities;
+  assignments: TaskAssignmentItem[];
+  comments: TaskCommentItem[];
+  attachments: TaskAttachmentItem[];
+}
+
+export interface TaskOverviewStats {
+  totalTasks: number;
+  todoTasks: number;
+  inProgressTasks: number;
+  inReviewTasks: number;
+  completedTasks: number;
+  blockedTasks: number;
+  cancelledTasks: number;
+  overdueTasks: number;
+}
+
+export interface PaginatedTasksResponse {
+  data: TaskSummary[];
+  meta: PaginationMeta;
+  stats: TaskOverviewStats;
+}
+
+export interface TasksByAssigneeSummary {
+  user: TaskUserRef;
+  totalTasks: number;
+  todoTasks: number;
+  inProgressTasks: number;
+  inReviewTasks: number;
+  completedTasks: number;
+  overdueTasks: number;
+}
+
+export interface TasksByProjectSummary {
+  id: number;
+  name: string;
+  teamName: string | null;
+  totalTasks: number;
+  activeTasks: number;
+  inReviewTasks: number;
+  completedTasks: number;
+}
+
+export interface TaskManagementOverview {
+  scope: 'COMPANY' | 'PROJECT_MANAGER' | 'DELEGATED';
+  stats: TaskOverviewStats;
+  tasksByAssignee: TasksByAssigneeSummary[];
+  projectsSummary?: TasksByProjectSummary[];
+  recentAssignments: Array<{
+    id: number;
+    taskId: number;
+    taskNumber: string;
+    taskTitle: string;
+    projectName: string | null;
+    assignedBy: TaskUserRef;
+    assignedTo: TaskUserRef;
+    assignedAt: string;
+  }>;
+}
+
+export interface EligibleTaskProject {
+  id: number;
+  name: string;
+  status: string;
+  teamId: number | null;
+  teamName: string | null;
+  pmId: number | null;
+  pmName: string | null;
+}
+
+export interface TaskDelegationGrant {
+  id: number;
+  userId: number;
+  user: TaskUserRef;
+  projectId: number;
+  projectName: string;
+  permissionSlug: string;
+  permissionName: string;
+  grantedBy: TaskUserRef | null;
+  grantedAt: string;
+  expiresAt: string | null;
+  reason: string;
+  isExpired: boolean;
 }

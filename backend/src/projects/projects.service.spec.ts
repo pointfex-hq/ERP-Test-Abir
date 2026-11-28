@@ -397,9 +397,26 @@ describe('ProjectsModule', () => {
       );
     });
 
-    it('deletes an ACTIVE project', async () => {
+    it('blocks deleting an ACTIVE project that has associated tasks', async () => {
       prisma.project.findUnique.mockResolvedValue(
-        baseProjectEntity({ status: 'ACTIVE' }),
+        baseProjectEntity({ status: 'ACTIVE', _count: { tasks: 2 } }),
+      );
+
+      await expect(projectsService.remove(200, actor, ctx)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.project.delete).not.toHaveBeenCalled();
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          module: 'PROJECTS',
+          action: 'PROTECTED_ACTION_BLOCKED',
+        }),
+      );
+    });
+
+    it('deletes an ACTIVE project with no tasks', async () => {
+      prisma.project.findUnique.mockResolvedValue(
+        baseProjectEntity({ status: 'ACTIVE', _count: { tasks: 0 } }),
       );
       prisma.project.delete.mockResolvedValue({ id: BigInt(200) });
 

@@ -7,6 +7,7 @@ export const AUDIT_MODULES = [
   'SECURITY',
   'TEAMS',
   'PROJECTS',
+  'TASKS',
 ] as const;
 
 export type AuditModule = (typeof AUDIT_MODULES)[number];
@@ -41,6 +42,20 @@ export const AUDIT_ACTIONS = [
   'MILESTONE_CREATED',
   'MILESTONE_UPDATED',
   'MILESTONE_DELETED',
+  'TASK_ASSIGNED',
+  'TASK_REASSIGNED',
+  'TASK_DELEGATED',
+  'SUBMITTED_FOR_REVIEW',
+  'REVIEW_APPROVED',
+  'REVIEW_REJECTED',
+  'COMMENT_ADDED',
+  'COMMENT_UPDATED',
+  'COMMENT_DELETED',
+  'ATTACHMENT_ADDED',
+  'ATTACHMENT_REMOVED',
+  'TASK_CANCELLED',
+  'DELEGATION_GRANTED',
+  'DELEGATION_REVOKED',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

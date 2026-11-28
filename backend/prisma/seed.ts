@@ -258,6 +258,89 @@ const INITIAL_MODULES: ModuleSeed[] = [
       },
     ],
   },
+  {
+    name: 'Task Management',
+    slug: 'tasks',
+    description:
+      'Create, assign, delegate, review, and track project and company-wide tasks.',
+    permissions: [
+      {
+        name: 'View Tasks',
+        slug: 'tasks.view',
+        description: 'Access My Tasks and view authorized task details.',
+      },
+      {
+        name: 'Create Tasks',
+        slug: 'tasks.create',
+        description: 'Create new project or company tasks.',
+      },
+      {
+        name: 'Assign to PM & Executives',
+        slug: 'tasks.assign_to_pm',
+        description: 'Assign tasks to Project Managers and executives.',
+      },
+      {
+        name: 'Assign to Team Members',
+        slug: 'tasks.assign_to_member',
+        description: 'Assign tasks to developers and team members.',
+      },
+      {
+        name: 'Delegate Team Tasks',
+        slug: 'tasks.delegate',
+        description: 'Delegate or reassign tasks within an authorized project scope.',
+      },
+      {
+        name: 'Manage Team Tasks',
+        slug: 'tasks.manage_team_tasks',
+        description: 'Monitor and coordinate team tasks within authorized projects.',
+      },
+      {
+        name: 'Edit Tasks',
+        slug: 'tasks.update',
+        description: 'Edit task title, description, priority, and deadlines.',
+      },
+      {
+        name: 'Change Task Status',
+        slug: 'tasks.change_status',
+        description: 'Update progress status on assigned or managed tasks.',
+      },
+      {
+        name: 'Submit for Review',
+        slug: 'tasks.submit_review',
+        description: 'Submit completed in-progress work for review.',
+      },
+      {
+        name: 'Review Submitted Work',
+        slug: 'tasks.review',
+        description: 'Approve or reject tasks submitted for review.',
+      },
+      {
+        name: 'Delete Tasks',
+        slug: 'tasks.delete',
+        description: 'Delete unused TODO tasks that have no history.',
+      },
+      {
+        name: 'View Task History',
+        slug: 'tasks.view_history',
+        description: 'View task assignment chains and activity logs.',
+      },
+      {
+        name: 'Manage Comments',
+        slug: 'tasks.manage_comments',
+        description: 'Add and manage comments on accessible tasks.',
+      },
+      {
+        name: 'Manage Attachments',
+        slug: 'tasks.manage_attachments',
+        description: 'Attach and manage document links on accessible tasks.',
+      },
+      {
+        name: 'View All Company Tasks',
+        slug: 'tasks.view_all',
+        description: 'Company-wide visibility across all project and general tasks.',
+      },
+    ],
+  },
 ];
 
 async function main() {
@@ -393,6 +476,53 @@ async function main() {
   );
   const roleDefaults: Array<{ roleName: string; slugs: string[] }> = [
     {
+      roleName: 'CTO',
+      slugs: [
+        'people.view',
+        'teams.view',
+        'projects.view',
+        'projects.view_history',
+        'tasks.view',
+        'tasks.view_all',
+        'tasks.create',
+        'tasks.assign_to_pm',
+        'tasks.assign_to_member',
+        'tasks.delegate',
+        'tasks.manage_team_tasks',
+        'tasks.update',
+        'tasks.change_status',
+        'tasks.submit_review',
+        'tasks.review',
+        'tasks.delete',
+        'tasks.view_history',
+        'tasks.manage_comments',
+        'tasks.manage_attachments',
+      ],
+    },
+    {
+      roleName: 'CFO',
+      slugs: [
+        'tasks.view',
+        'tasks.change_status',
+        'tasks.submit_review',
+        'tasks.view_history',
+        'tasks.manage_comments',
+        'tasks.manage_attachments',
+      ],
+    },
+    {
+      roleName: 'CHRO',
+      slugs: [
+        'people.view',
+        'tasks.view',
+        'tasks.change_status',
+        'tasks.submit_review',
+        'tasks.view_history',
+        'tasks.manage_comments',
+        'tasks.manage_attachments',
+      ],
+    },
+    {
       roleName: 'Project Manager',
       slugs: [
         'people.view',
@@ -405,11 +535,52 @@ async function main() {
         'projects.manage_resources',
         'projects.manage_milestones',
         'projects.view_history',
+        'tasks.view',
+        'tasks.create',
+        'tasks.assign_to_member',
+        'tasks.delegate',
+        'tasks.manage_team_tasks',
+        'tasks.update',
+        'tasks.change_status',
+        'tasks.submit_review',
+        'tasks.review',
+        'tasks.delete',
+        'tasks.view_history',
+        'tasks.manage_comments',
+        'tasks.manage_attachments',
+      ],
+    },
+    {
+      roleName: 'Assistant Project Manager',
+      slugs: [
+        'teams.view',
+        'projects.view',
+        'tasks.view',
+        'tasks.create',
+        'tasks.assign_to_member',
+        'tasks.manage_team_tasks',
+        'tasks.update',
+        'tasks.change_status',
+        'tasks.submit_review',
+        'tasks.review',
+        'tasks.view_history',
+        'tasks.manage_comments',
+        'tasks.manage_attachments',
       ],
     },
     {
       roleName: 'Developer',
-      slugs: ['teams.view', 'projects.view', 'projects.view_history'],
+      slugs: [
+        'teams.view',
+        'projects.view',
+        'projects.view_history',
+        'tasks.view',
+        'tasks.change_status',
+        'tasks.submit_review',
+        'tasks.view_history',
+        'tasks.manage_comments',
+        'tasks.manage_attachments',
+      ],
     },
   ];
 
@@ -425,6 +596,12 @@ async function main() {
         permission: { slug: { startsWith: 'projects.' } },
       },
     });
+    const existingTaskCount = await prisma.rolePermission.count({
+      where: {
+        roleId: role.id,
+        permission: { slug: { startsWith: 'tasks.' } },
+      },
+    });
     if (existingCount === 0) {
       for (const slug of def.slugs) {
         const permId = permissionBySlug.get(slug);
@@ -437,17 +614,32 @@ async function main() {
           create: { roleId: role.id, permissionId: permId },
         });
       }
-    } else if (existingProjectCount === 0) {
-      for (const slug of def.slugs.filter((s) => s.startsWith('projects.'))) {
-        const permId = permissionBySlug.get(slug);
-        if (!permId) continue;
-        await prisma.rolePermission.upsert({
-          where: {
-            roleId_permissionId: { roleId: role.id, permissionId: permId },
-          },
-          update: {},
-          create: { roleId: role.id, permissionId: permId },
-        });
+    } else {
+      if (existingProjectCount === 0) {
+        for (const slug of def.slugs.filter((s) => s.startsWith('projects.'))) {
+          const permId = permissionBySlug.get(slug);
+          if (!permId) continue;
+          await prisma.rolePermission.upsert({
+            where: {
+              roleId_permissionId: { roleId: role.id, permissionId: permId },
+            },
+            update: {},
+            create: { roleId: role.id, permissionId: permId },
+          });
+        }
+      }
+      if (existingTaskCount === 0) {
+        for (const slug of def.slugs.filter((s) => s.startsWith('tasks.'))) {
+          const permId = permissionBySlug.get(slug);
+          if (!permId) continue;
+          await prisma.rolePermission.upsert({
+            where: {
+              roleId_permissionId: { roleId: role.id, permissionId: permId },
+            },
+            update: {},
+            create: { roleId: role.id, permissionId: permId },
+          });
+        }
       }
     }
   }
@@ -835,6 +1027,174 @@ async function main() {
     });
 
     console.log('Seeded 4 Bangladesh-relevant demo projects.');
+  }
+
+  // 8. Seed modest Bangladesh-relevant demo tasks (only when tasks table is empty)
+  const existingTasksCount = await prisma.task.count();
+  if (existingTasksCount === 0 && ceoUser) {
+    const ctoId = userByEmail.get('tariqul@pointfex.com.bd');
+    const chroId = userByEmail.get('nusrat@pointfex.com.bd');
+    const dhakaPayProj = await prisma.project.findUnique({
+      where: { slug: 'dhakapay-merchant-gateway-v2' },
+      select: { id: true },
+    });
+    const padmaProj = await prisma.project.findUnique({
+      where: { slug: 'padma-cargo-dispatch-portal' },
+      select: { id: true },
+    });
+
+    if (ctoId && chroId && rafiqId && farhanaId && tanvirId && sadiaId && mehediId && dhakaPayProj && padmaProj) {
+      // Task 1: General Company Task (CEO -> CTO)
+      const t1 = await prisma.task.create({
+        data: {
+          taskNumber: 'TSK-1001',
+          title: 'Finalize Q4 Infrastructure & Cloud Budget Proposal',
+          description:
+            'Review Dhaka data center failover costs and prepare technical budget notes for executive sign-off.',
+          projectId: null,
+          assignedToId: ctoId,
+          priority: 'HIGH',
+          status: 'IN_PROGRESS',
+          deadline: new Date('2026-12-05T17:00:00Z'),
+        },
+      });
+      await prisma.taskAssignment.create({
+        data: {
+          taskId: t1.id,
+          assignedById: ceoUser.id,
+          assignedToId: ctoId,
+          assignmentNote: 'Please align hosting estimates with Q1 growth targets.',
+          isCurrent: true,
+        },
+      });
+
+      // Task 2: General Company Task (CTO -> CHRO)
+      const t2 = await prisma.task.create({
+        data: {
+          taskNumber: 'TSK-1002',
+          title: 'Prepare Annual Engineering Onboarding Playbook',
+          description:
+            'Update onboarding checklist for incoming junior developers joining Dhaka HQ.',
+          projectId: null,
+          assignedToId: chroId,
+          priority: 'MEDIUM',
+          status: 'TODO',
+          deadline: new Date('2026-12-12T17:00:00Z'),
+        },
+      });
+      await prisma.taskAssignment.create({
+        data: {
+          taskId: t2.id,
+          assignedById: ctoId,
+          assignedToId: chroId,
+          assignmentNote: 'Coordinate security & repo access steps with tech leads.',
+          isCurrent: true,
+        },
+      });
+
+      // Task 3: Project Task with multi-step delegation history (CTO -> PM Rafiqul -> Dev Tanvir) in IN_REVIEW
+      const t3 = await prisma.task.create({
+        data: {
+          taskNumber: 'TSK-1003',
+          title: 'Implement bKash Tokenized Checkout Webhook Verifier',
+          description:
+            'Verify HMAC signatures on bKash payment callbacks and ensure idempotent ledger posting.',
+          projectId: dhakaPayProj.id,
+          assignedToId: tanvirId,
+          priority: 'URGENT',
+          status: 'IN_REVIEW',
+          deadline: new Date('2026-11-30T17:00:00Z'),
+        },
+      });
+      await prisma.taskAssignment.createMany({
+        data: [
+          {
+            taskId: t3.id,
+            assignedById: ctoId,
+            assignedToId: rafiqId,
+            assignmentNote: 'High priority compliance item for DhakaPay v2.',
+            assignedAt: new Date('2026-11-20T09:00:00Z'),
+            isCurrent: false,
+          },
+          {
+            taskId: t3.id,
+            assignedById: rafiqId,
+            assignedToId: tanvirId,
+            assignmentNote: 'Delegating implementation & unit tests to Tanvir.',
+            assignedAt: new Date('2026-11-21T10:30:00Z'),
+            isCurrent: true,
+          },
+        ],
+      });
+      await prisma.taskComment.create({
+        data: {
+          taskId: t3.id,
+          userId: tanvirId,
+          content:
+            'Webhook signature verification and replay-protection tests are passing locally. Ready for PM review.',
+        },
+      });
+      await prisma.taskAttachment.create({
+        data: {
+          taskId: t3.id,
+          uploadedById: tanvirId,
+          fileName: 'bKash Webhook Verification PR #42',
+          fileUrl: 'https://github.com/pointfex-hq/dhakapay-gateway-api/pull/42',
+          fileType: 'CODE',
+        },
+      });
+
+      // Task 4: Project Task (PM Farhana -> Dev Mehedi)
+      const t4 = await prisma.task.create({
+        data: {
+          taskNumber: 'TSK-1004',
+          title: 'Build Chattogram Port Dispatch Manifest Export',
+          description:
+            'Generate printable PDF and CSV dispatch manifests for daily inter-district shipments.',
+          projectId: padmaProj.id,
+          assignedToId: mehediId,
+          priority: 'HIGH',
+          status: 'IN_PROGRESS',
+          deadline: new Date('2026-12-06T17:00:00Z'),
+        },
+      });
+      await prisma.taskAssignment.create({
+        data: {
+          taskId: t4.id,
+          assignedById: farhanaId,
+          assignedToId: mehediId,
+          assignmentNote: 'Coordinate column headers with operations team.',
+          isCurrent: true,
+        },
+      });
+
+      // Task 5: Completed Project Task (PM Rafiqul -> Dev Sadia)
+      const t5 = await prisma.task.create({
+        data: {
+          taskNumber: 'TSK-1005',
+          title: 'Design Bangla & English Merchant Receipt Templates',
+          description:
+            'Responsive thermal and email receipt templates verified across mobile viewports.',
+          projectId: dhakaPayProj.id,
+          assignedToId: sadiaId,
+          priority: 'MEDIUM',
+          status: 'COMPLETED',
+          deadline: new Date('2026-11-22T17:00:00Z'),
+          completedAt: new Date('2026-11-21T15:00:00Z'),
+        },
+      });
+      await prisma.taskAssignment.create({
+        data: {
+          taskId: t5.id,
+          assignedById: rafiqId,
+          assignedToId: sadiaId,
+          assignmentNote: 'Approved for merchant portal release.',
+          isCurrent: true,
+        },
+      });
+
+      console.log('Seeded 5 Bangladesh-relevant demo tasks.');
+    }
   }
 }
 

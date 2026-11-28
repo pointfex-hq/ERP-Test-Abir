@@ -131,4 +131,131 @@ export class AuthorizationService {
 
     return Array.from(slugSet).sort();
   }
+
+  /**
+   * Checks whether the user holds a permission globally (role or unscoped user grant)
+   * OR scoped specifically to the given projectId (active and unexpired).
+   */
+  async hasScopedPermission(
+    userId: number | bigint,
+    permissionSlug: string,
+    projectId: number | bigint | null,
+  ): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: BigInt(userId) },
+      select: {
+        id: true,
+        roleId: true,
+        status: true,
+        isProtected: true,
+      },
+    });
+
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      return false;
+    }
+
+    if (user.isProtected) {
+      return true;
+    }
+
+    const perm = await this.prisma.permission.findUnique({
+      where: { slug: permissionSlug },
+      select: { id: true, isActive: true },
+    });
+    if (!perm || !perm.isActive) {
+      return false;
+    }
+
+    const roleGrant = await this.prisma.rolePermission.findFirst({
+      where: { roleId: user.roleId, permissionId: perm.id },
+      select: { id: true },
+    });
+    if (roleGrant) {
+      return true;
+    }
+
+    const now = new Date();
+    const userGrant = await this.prisma.userPermission.findFirst({
+      where: {
+        userId: user.id,
+        permissionId: perm.id,
+        AND: [
+          { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+          projectId !== null
+            ? { OR: [{ projectId: null }, { projectId: BigInt(projectId) }] }
+            : { projectId: null },
+        ],
+      },
+      select: { id: true },
+    });
+
+    return Boolean(userGrant);
+  }
+
+  /**
+   * Returns 'ALL' if the user holds the permission via role or global grant,
+   * or an array of projectIds for which the user has an active scoped grant.
+   */
+  async getScopedProjectIds(
+    userId: number | bigint,
+    permissionSlug: string,
+  ): Promise<'ALL' | number[]> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: BigInt(userId) },
+      select: {
+        id: true,
+        roleId: true,
+        status: true,
+        isProtected: true,
+      },
+    });
+
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      return [];
+    }
+
+    if (user.isProtected) {
+      return 'ALL';
+    }
+
+    const perm = await this.prisma.permission.findUnique({
+      where: { slug: permissionSlug },
+      select: { id: true, isActive: true },
+    });
+    if (!perm || !perm.isActive) {
+      return [];
+    }
+
+    const roleGrant = await this.prisma.rolePermission.findFirst({
+      where: { roleId: user.roleId, permissionId: perm.id },
+      select: { id: true },
+    });
+    if (roleGrant) {
+      return 'ALL';
+    }
+
+    const now = new Date();
+    const userGrants = await this.prisma.userPermission.findMany({
+      where: {
+        userId: user.id,
+        permissionId: perm.id,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      select: { projectId: true },
+    });
+
+    if (userGrants.some((g) => g.projectId === null)) {
+      return 'ALL';
+    }
+
+    return Array.from(
+      new Set(
+        userGrants
+          .map((g) => g.projectId)
+          .filter((pid): pid is bigint => pid !== null)
+          .map((pid) => Number(pid)),
+      ),
+    );
+  }
 }

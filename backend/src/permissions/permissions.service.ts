@@ -56,6 +56,7 @@ const NAVBAR_MODULE_ORDER = [
   'teams',
   'projects',
   'roles_permissions',
+  'tasks',
   'audit_logs',
 ];
 
@@ -926,12 +927,11 @@ export class PermissionsService {
       }
     }
 
-    const existing = await this.prisma.userPermission.findUnique({
+    const existing = await this.prisma.userPermission.findFirst({
       where: {
-        userId_permissionId: {
-          userId: targetUser.id,
-          permissionId: permission.id,
-        },
+        userId: targetUser.id,
+        permissionId: permission.id,
+        projectId: null,
       },
     });
 
@@ -1145,6 +1145,7 @@ export class PermissionsService {
       where: {
         userId: targetUser.id,
         permissionId: { in: perms.map((p) => p.id) },
+        projectId: null,
       },
     });
     const existingMap = new Map(

@@ -72,10 +72,16 @@ const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
-    label: 'Tasks',
+    label: 'Task Management',
     to: '/tasks',
     icon: CheckSquare,
-    isUncompleted: true,
+    requiredAnyPermissions: [
+      PERMISSIONS.TASKS_VIEW,
+      PERMISSIONS.TASKS_CREATE,
+      PERMISSIONS.TASKS_MANAGE_TEAM_TASKS,
+      PERMISSIONS.TASKS_DELEGATE,
+      PERMISSIONS.TASKS_VIEW_ALL,
+    ],
   },
   {
     label: 'Finance',
@@ -110,7 +116,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/audit-logs': 'Audit Logs',
   '/teams': 'Teams',
   '/projects': 'Projects',
-  '/tasks': 'Tasks',
+  '/tasks': 'Task Management',
   '/finance': 'Finance',
   '/reports': 'Reports',
   '/settings': 'Profile & Settings',
@@ -139,7 +145,9 @@ export const AppShell: React.FC = () => {
     ? 'Team Details'
     : location.pathname.startsWith('/projects/')
       ? 'Project Details'
-      : ROUTE_TITLES[location.pathname] || 'Pointfex ERP';
+      : location.pathname.startsWith('/tasks/')
+        ? 'Task Details'
+        : ROUTE_TITLES[location.pathname] || 'Pointfex ERP';
 
   useEffect(() => {
     setMobileOpen(false);

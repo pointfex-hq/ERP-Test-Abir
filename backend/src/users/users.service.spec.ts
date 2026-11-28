@@ -23,6 +23,9 @@ describe('UsersService', () => {
       delete: jest.Mock;
     };
     role: { findUnique: jest.Mock };
+    team: { count: jest.Mock };
+    teamMember: { count: jest.Mock };
+    task: { count: jest.Mock };
     $transaction: jest.Mock;
   };
   let auditLogsService: { record: jest.Mock };
@@ -86,6 +89,9 @@ describe('UsersService', () => {
       role: {
         findUnique: jest.fn(),
       },
+      team: { count: jest.fn().mockResolvedValue(0) },
+      teamMember: { count: jest.fn().mockResolvedValue(0) },
+      task: { count: jest.fn().mockResolvedValue(0) },
       $transaction: jest.fn(),
     };
     auditLogsService = { record: jest.fn().mockResolvedValue(undefined) };

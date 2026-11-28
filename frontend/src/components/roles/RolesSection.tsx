@@ -10,7 +10,11 @@ import {
 } from 'lucide-react';
 import { Modal } from '../Modal';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { extractApiErrorMessage, rolesApi } from '../../api/client';
+import {
+  extractApiErrorMessage,
+  isConflictError,
+  rolesApi,
+} from '../../api/client';
 import { Role, RolePermissionDetailResponse } from '../../types';
 
 interface RolesSectionProps {
@@ -52,6 +56,7 @@ export const RolesSection: React.FC<RolesSectionProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
 
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteForceMode, setDeleteForceMode] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -123,17 +128,21 @@ export const RolesSection: React.FC<RolesSectionProps> = ({
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = async (force = false) => {
     if (!deletingRole) return;
     setDeleteError(null);
     setDeleteLoading(true);
     try {
       const roleName = deletingRole.name;
-      await rolesApi.remove(deletingRole.id);
+      await rolesApi.remove(deletingRole.id, force);
       setDeletingRole(null);
+      setDeleteForceMode(false);
       await onRolesChanged();
       onSuccessMessage(`Designation "${roleName}" deleted successfully.`);
     } catch (err) {
+      if (!force && isConflictError(err)) {
+        setDeleteForceMode(true);
+      }
       setDeleteError(extractApiErrorMessage(err));
     } finally {
       setDeleteLoading(false);
@@ -192,8 +201,7 @@ export const RolesSection: React.FC<RolesSectionProps> = ({
                 {roles.map((role) => {
                   const isProtected = Boolean(role.isProtected);
                   const assignedCount = role.userCount ?? 0;
-                  const canRemoveRole =
-                    canDelete && !isProtected && assignedCount === 0;
+                  const canRemoveRole = canDelete && !isProtected;
 
                   return (
                     <tr
@@ -249,15 +257,6 @@ export const RolesSection: React.FC<RolesSectionProps> = ({
 
                       <td className="whitespace-nowrap px-5 py-3.5">
                         <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setViewingRole(role)}
-                            title="View designation details"
-                            className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </button>
-
                           {canUpdate && (
                             <button
                               type="button"
@@ -277,10 +276,11 @@ export const RolesSection: React.FC<RolesSectionProps> = ({
                                 isProtected
                                   ? 'Protected CEO role cannot be deleted'
                                   : assignedCount > 0
-                                    ? 'Reassign members before deleting this role'
+                                    ? 'Delete designation (requires force confirmation)'
                                     : 'Delete designation'
                               }
                               onClick={() => {
+                                setDeleteForceMode(false);
                                 setDeleteError(null);
                                 setDeletingRole(role);
                               }}
@@ -289,6 +289,15 @@ export const RolesSection: React.FC<RolesSectionProps> = ({
                               <Trash2 className="h-4 w-4" />
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => setViewingRole(role)}
+                            title="View designation details"
+                            className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -481,8 +490,15 @@ export const RolesSection: React.FC<RolesSectionProps> = ({
       {/* Delete Role Confirm */}
       <ConfirmDialog
         isOpen={Boolean(deletingRole)}
-        onClose={() => setDeletingRole(null)}
-        onConfirm={() => void handleDelete()}
+        onClose={() => {
+          setDeletingRole(null);
+          setDeleteForceMode(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleDelete(false)}
+        onForceConfirm={() => void handleDelete(true)}
+        forceMode={deleteForceMode}
+        forceConfirmText={deletingRole?.name ?? ''}
         title="Delete Designation"
         message={`Are you sure you want to delete the "${deletingRole?.name}" designation? This action cannot be undone.`}
         confirmLabel="Delete Role"

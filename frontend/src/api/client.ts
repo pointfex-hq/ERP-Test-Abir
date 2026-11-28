@@ -5,11 +5,13 @@ import {
   AssignableUserSummary,
   AuditLogDetail,
   AuditLogFilterOptions,
+  EligibleTaskProject,
   IndividualGrantItem,
   LoginResponse,
   ModuleWithPermissions,
   PaginatedAuditLogsResponse,
   PaginatedProjectsResponse,
+  PaginatedTasksResponse,
   PaginatedTeamsResponse,
   PaginatedUsersResponse,
   ProjectDetail,
@@ -22,6 +24,16 @@ import {
   ProjectTeamSnapshot,
   Role,
   RolePermissionDetailResponse,
+  TaskAssignmentItem,
+  TaskAttachmentItem,
+  TaskAttachmentType,
+  TaskCommentItem,
+  TaskDelegationGrant,
+  TaskDetail,
+  TaskManagementOverview,
+  TaskPriority,
+  TaskStatus,
+  TaskUserRef,
   TeamDetail,
   TeamStats,
   TeamStatus,
@@ -71,6 +83,10 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+export function isConflictError(err: unknown): boolean {
+  return axios.isAxiosError(err) && err.response?.status === 409;
+}
 
 export function extractApiErrorMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {
@@ -209,8 +225,10 @@ export const usersApi = {
     });
     return data;
   },
-  async remove(id: number): Promise<{ message: string }> {
-    const { data } = await apiClient.delete<{ message: string }>(`/users/${id}`);
+  async remove(id: number, force = false): Promise<{ message: string }> {
+    const { data } = await apiClient.delete<{ message: string }>(`/users/${id}`, {
+      params: force ? { force: 'true' } : {},
+    });
     return data;
   },
 };
@@ -228,8 +246,10 @@ export const rolesApi = {
     const { data } = await apiClient.patch<Role>(`/roles/${id}`, payload);
     return data;
   },
-  async remove(id: number): Promise<{ message: string }> {
-    const { data } = await apiClient.delete<{ message: string }>(`/roles/${id}`);
+  async remove(id: number, force = false): Promise<{ message: string }> {
+    const { data } = await apiClient.delete<{ message: string }>(`/roles/${id}`, {
+      params: force ? { force: 'true' } : {},
+    });
     return data;
   },
   async getPermissions(roleId: number): Promise<RolePermissionDetailResponse> {
@@ -426,9 +446,10 @@ export const teamsApi = {
     );
     return data;
   },
-  async remove(id: number): Promise<{ message: string }> {
+  async remove(id: number, force = false): Promise<{ message: string }> {
     const { data } = await apiClient.delete<{ message: string }>(
       `/teams/${id}`,
+      { params: force ? { force: 'true' } : {} },
     );
     return data;
   },
@@ -520,9 +541,10 @@ export const projectsApi = {
     );
     return data;
   },
-  async remove(id: number): Promise<{ message: string }> {
+  async remove(id: number, force = false): Promise<{ message: string }> {
     const { data } = await apiClient.delete<{ message: string }>(
       `/projects/${id}`,
+      { params: force ? { force: 'true' } : {} },
     );
     return data;
   },
@@ -625,6 +647,245 @@ export const projectsApi = {
   ): Promise<{ message: string }> {
     const { data } = await apiClient.delete<{ message: string }>(
       `/projects/${projectId}/milestones/${milestoneId}`,
+    );
+    return data;
+  },
+};
+
+export interface ListTasksParams {
+  search?: string;
+  status?: TaskStatus | '';
+  priority?: TaskPriority | '';
+  projectId?: number;
+  assignedToId?: number;
+  assignedToRoleId?: number;
+  assignedByMe?: boolean;
+  generalOnly?: boolean;
+  overdue?: boolean;
+  sortBy?: 'createdAt' | 'updatedAt' | 'deadline' | 'priority' | 'status' | 'title';
+  sortOrder?: 'asc' | 'desc';
+  page?: number;
+  limit?: number;
+}
+
+export interface CreateTaskPayload {
+  title: string;
+  description?: string | null;
+  projectId?: number | null;
+  assignedToId: number;
+  priority?: TaskPriority;
+  deadline?: string | null;
+  assignmentNote?: string | null;
+}
+
+export interface UpdateTaskPayload {
+  title?: string;
+  description?: string | null;
+  priority?: TaskPriority;
+  deadline?: string | null;
+}
+
+function buildTaskQueryParams(params: ListTasksParams = {}) {
+  const clean: Record<string, string | number> = {};
+  if (params.search) clean.search = params.search;
+  if (params.status) clean.status = params.status;
+  if (params.priority) clean.priority = params.priority;
+  if (params.projectId) clean.projectId = params.projectId;
+  if (params.assignedToId) clean.assignedToId = params.assignedToId;
+  if (params.assignedToRoleId) clean.assignedToRoleId = params.assignedToRoleId;
+  if (params.assignedByMe) clean.assignedByMe = 'true';
+  if (params.generalOnly) clean.generalOnly = 'true';
+  if (params.overdue) clean.overdue = 'true';
+  if (params.sortBy) clean.sortBy = params.sortBy;
+  if (params.sortOrder) clean.sortOrder = params.sortOrder;
+  if (params.page) clean.page = params.page;
+  if (params.limit) clean.limit = params.limit;
+  return clean;
+}
+
+export const tasksApi = {
+  async listMyTasks(
+    params: ListTasksParams = {},
+  ): Promise<PaginatedTasksResponse> {
+    const { data } = await apiClient.get<PaginatedTasksResponse>(
+      '/tasks/my-tasks',
+      { params: buildTaskQueryParams(params) },
+    );
+    return data;
+  },
+  async listManagedTasks(
+    params: ListTasksParams = {},
+  ): Promise<PaginatedTasksResponse> {
+    const { data } = await apiClient.get<PaginatedTasksResponse>('/tasks', {
+      params: buildTaskQueryParams(params),
+    });
+    return data;
+  },
+  async getOverview(): Promise<TaskManagementOverview> {
+    const { data } =
+      await apiClient.get<TaskManagementOverview>('/tasks/overview');
+    return data;
+  },
+  async getAssignableProjects(): Promise<EligibleTaskProject[]> {
+    const { data } = await apiClient.get<EligibleTaskProject[]>(
+      '/tasks/assignable-projects',
+    );
+    return data;
+  },
+  async getEligibleAssignees(projectId?: number | null): Promise<TaskUserRef[]> {
+    const { data } = await apiClient.get<TaskUserRef[]>(
+      '/tasks/eligible-assignees',
+      {
+        params: projectId ? { projectId } : {},
+      },
+    );
+    return data;
+  },
+  async getById(id: number): Promise<TaskDetail> {
+    const { data } = await apiClient.get<TaskDetail>(`/tasks/${id}`);
+    return data;
+  },
+  async create(payload: CreateTaskPayload): Promise<TaskDetail> {
+    const { data } = await apiClient.post<TaskDetail>('/tasks', payload);
+    return data;
+  },
+  async update(id: number, payload: UpdateTaskPayload): Promise<TaskDetail> {
+    const { data } = await apiClient.patch<TaskDetail>(`/tasks/${id}`, payload);
+    return data;
+  },
+  async remove(id: number, force = false): Promise<{ message: string }> {
+    const { data } = await apiClient.delete<{ message: string }>(
+      `/tasks/${id}`,
+      { params: force ? { force: 'true' } : {} },
+    );
+    return data;
+  },
+  async assign(
+    id: number,
+    assignedToId: number,
+    assignmentNote?: string | null,
+  ): Promise<TaskDetail> {
+    const { data } = await apiClient.post<TaskDetail>(`/tasks/${id}/assign`, {
+      assignedToId,
+      assignmentNote: assignmentNote || null,
+    });
+    return data;
+  },
+  async getAssignments(id: number): Promise<TaskAssignmentItem[]> {
+    const { data } = await apiClient.get<TaskAssignmentItem[]>(
+      `/tasks/${id}/assignments`,
+    );
+    return data;
+  },
+  async changeStatus(
+    id: number,
+    status: TaskStatus,
+    note?: string | null,
+  ): Promise<TaskDetail> {
+    const { data } = await apiClient.patch<TaskDetail>(`/tasks/${id}/status`, {
+      status,
+      note: note || null,
+    });
+    return data;
+  },
+  async submitReview(id: number, note?: string | null): Promise<TaskDetail> {
+    const { data } = await apiClient.post<TaskDetail>(
+      `/tasks/${id}/submit-review`,
+      { note: note || null },
+    );
+    return data;
+  },
+  async review(
+    id: number,
+    decision: 'APPROVE' | 'REJECT',
+    feedback?: string | null,
+  ): Promise<TaskDetail> {
+    const { data } = await apiClient.post<TaskDetail>(`/tasks/${id}/review`, {
+      decision,
+      feedback: feedback || null,
+    });
+    return data;
+  },
+  async getHistory(id: number): Promise<AuditLogDetail[]> {
+    const { data } = await apiClient.get<AuditLogDetail[]>(
+      `/tasks/${id}/history`,
+    );
+    return data;
+  },
+  async addComment(id: number, content: string): Promise<TaskCommentItem> {
+    const { data } = await apiClient.post<TaskCommentItem>(
+      `/tasks/${id}/comments`,
+      { content },
+    );
+    return data;
+  },
+  async updateComment(
+    id: number,
+    commentId: number,
+    content: string,
+  ): Promise<TaskCommentItem> {
+    const { data } = await apiClient.patch<TaskCommentItem>(
+      `/tasks/${id}/comments/${commentId}`,
+      { content },
+    );
+    return data;
+  },
+  async deleteComment(
+    id: number,
+    commentId: number,
+  ): Promise<{ message: string }> {
+    const { data } = await apiClient.delete<{ message: string }>(
+      `/tasks/${id}/comments/${commentId}`,
+    );
+    return data;
+  },
+  async addAttachment(
+    id: number,
+    payload: {
+      fileName: string;
+      fileUrl: string;
+      fileType?: TaskAttachmentType;
+      fileSize?: number | null;
+    },
+  ): Promise<TaskAttachmentItem> {
+    const { data } = await apiClient.post<TaskAttachmentItem>(
+      `/tasks/${id}/attachments`,
+      payload,
+    );
+    return data;
+  },
+  async deleteAttachment(
+    id: number,
+    attachmentId: number,
+  ): Promise<{ message: string }> {
+    const { data } = await apiClient.delete<{ message: string }>(
+      `/tasks/${id}/attachments/${attachmentId}`,
+    );
+    return data;
+  },
+  async listDelegations(projectId?: number): Promise<TaskDelegationGrant[]> {
+    const { data } = await apiClient.get<TaskDelegationGrant[]>(
+      '/tasks/delegations',
+      { params: projectId ? { projectId } : {} },
+    );
+    return data;
+  },
+  async grantDelegation(payload: {
+    userId: number;
+    projectId: number;
+    permissionSlug: 'tasks.delegate' | 'tasks.manage_team_tasks';
+    expiresAt?: string | null;
+    reason: string;
+  }): Promise<TaskDelegationGrant> {
+    const { data } = await apiClient.post<TaskDelegationGrant>(
+      '/tasks/delegations',
+      payload,
+    );
+    return data;
+  },
+  async revokeDelegation(grantId: number): Promise<{ message: string }> {
+    const { data } = await apiClient.delete<{ message: string }>(
+      `/tasks/delegations/${grantId}`,
     );
     return data;
   },

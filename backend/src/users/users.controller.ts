@@ -105,7 +105,13 @@ export class UsersController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
+    @Query('force') force?: string,
   ): Promise<{ message: string }> {
-    return this.usersService.remove(id, actor, extractRequestContext(req));
+    return this.usersService.remove(
+      id,
+      actor,
+      extractRequestContext(req),
+      force === 'true',
+    );
   }
 }

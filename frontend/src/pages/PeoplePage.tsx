@@ -18,7 +18,12 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { extractApiErrorMessage, rolesApi, usersApi } from '../api/client';
+import {
+  extractApiErrorMessage,
+  isConflictError,
+  rolesApi,
+  usersApi,
+} from '../api/client';
 import {
   PERMISSIONS,
   PaginationMeta,
@@ -83,6 +88,7 @@ export const PeoplePage: React.FC = () => {
   const [viewingUser, setViewingUser] = useState<User | null>(null);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  const [deleteForceMode, setDeleteForceMode] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -152,17 +158,21 @@ export const PeoplePage: React.FC = () => {
     await Promise.all([fetchUsers(), fetchRoles()]);
   };
 
-  const handleDeleteUser = async () => {
+  const handleDeleteUser = async (force = false) => {
     if (!deletingUser) return;
     setDeleteError(null);
     setDeleteLoading(true);
     try {
       const name = deletingUser.fullName;
-      await usersApi.remove(deletingUser.id);
+      await usersApi.remove(deletingUser.id, force);
       setDeletingUser(null);
+      setDeleteForceMode(false);
       setSuccessBanner(`Removed "${name}" from Pointfex.`);
       await handleRefreshAll();
     } catch (err) {
+      if (!force && isConflictError(err)) {
+        setDeleteForceMode(true);
+      }
       setDeleteError(extractApiErrorMessage(err));
     } finally {
       setDeleteLoading(false);
@@ -525,15 +535,6 @@ export const PeoplePage: React.FC = () => {
 
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => setViewingUser(member)}
-                              title="View profile"
-                              className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
-                            >
-                              <Eye className="h-4 w-4" />
-                            </button>
-
                             {canEditMember && (
                               <button
                                 type="button"
@@ -549,6 +550,7 @@ export const PeoplePage: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setDeleteForceMode(false);
                                   setDeleteError(null);
                                   setDeletingUser(member);
                                 }}
@@ -558,6 +560,15 @@ export const PeoplePage: React.FC = () => {
                                 <Trash2 className="h-4 w-4" />
                               </button>
                             )}
+
+                            <button
+                              type="button"
+                              onClick={() => setViewingUser(member)}
+                              title="View profile"
+                              className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -599,13 +610,6 @@ export const PeoplePage: React.FC = () => {
                         {member.role.name}
                       </span>
                       <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setViewingUser(member)}
-                          className="rounded-lg p-1.5 text-gray-500"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </button>
                         {canEditMember && (
                           <button
                             type="button"
@@ -619,6 +623,7 @@ export const PeoplePage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => {
+                              setDeleteForceMode(false);
                               setDeleteError(null);
                               setDeletingUser(member);
                             }}
@@ -627,6 +632,13 @@ export const PeoplePage: React.FC = () => {
                             <Trash2 className="h-4 w-4" />
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => setViewingUser(member)}
+                          className="rounded-lg p-1.5 text-gray-500"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -715,8 +727,15 @@ export const PeoplePage: React.FC = () => {
 
       <ConfirmDialog
         isOpen={Boolean(deletingUser)}
-        onClose={() => setDeletingUser(null)}
-        onConfirm={() => void handleDeleteUser()}
+        onClose={() => {
+          setDeletingUser(null);
+          setDeleteForceMode(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleDeleteUser(false)}
+        onForceConfirm={() => void handleDeleteUser(true)}
+        forceMode={deleteForceMode}
+        forceConfirmText={deletingUser?.fullName ?? ''}
         title="Delete Member"
         message={`Permanently remove "${deletingUser?.fullName}" (${deletingUser?.email})?`}
         confirmLabel="Delete Member"

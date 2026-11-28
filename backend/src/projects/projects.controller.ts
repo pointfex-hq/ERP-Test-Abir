@@ -124,8 +124,14 @@ export class ProjectsController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
+    @Query('force') force?: string,
   ): Promise<{ message: string }> {
-    return this.projectsService.remove(id, actor, extractRequestContext(req));
+    return this.projectsService.remove(
+      id,
+      actor,
+      extractRequestContext(req),
+      force === 'true',
+    );
   }
 
   @Post(':id/assign-team')

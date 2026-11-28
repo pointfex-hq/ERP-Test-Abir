@@ -762,11 +762,13 @@ export class ProjectsService {
     id: number,
     actor: AuthenticatedUser,
     ctx: RequestContext,
+    force = false,
   ): Promise<{ message: string }> {
     const existing = await this.prisma.project.findUnique({
       where: { id: BigInt(id) },
       include: {
         teamSnapshot: { select: { id: true, teamName: true } },
+        _count: { select: { tasks: true } },
       },
     });
 
@@ -774,7 +776,16 @@ export class ProjectsService {
       throw new NotFoundException(`Project #${id} was not found`);
     }
 
+    const taskCount = existing._count?.tasks ?? 0;
+    const blockers: string[] = [];
     if (existing.status === 'ARCHIVED') {
+      blockers.push('the project is archived and preserves historical records');
+    }
+    if (taskCount > 0) {
+      blockers.push(`it has ${taskCount} associated task(s)`);
+    }
+
+    if (blockers.length > 0 && !force) {
       await this.auditLogsService.record({
         userId: actor.id,
         userName: actor.fullName,
@@ -784,10 +795,11 @@ export class ProjectsService {
         action: 'PROTECTED_ACTION_BLOCKED',
         entityType: 'PROJECT',
         entityId: String(existing.id),
-        description: `Rejected deletion of archived project "${existing.name}" because historical records must be preserved`,
+        description: `Normal deletion of project "${existing.name}" requires force confirmation (${blockers.join('; ')})`,
         oldValues: {
           name: existing.name,
           status: existing.status,
+          taskCount,
           hasSnapshot: Boolean(existing.teamSnapshot),
         },
         ipAddress: ctx.ipAddress,
@@ -795,12 +807,19 @@ export class ProjectsService {
       });
 
       throw new ConflictException(
-        'Archived projects preserve historical records and cannot be deleted',
+        `Cannot delete "${existing.name}" because ${blockers.join(' and ')}.`,
       );
     }
 
-    await this.prisma.project.delete({
-      where: { id: existing.id },
+    await this.prisma.$transaction(async (tx) => {
+      if (taskCount > 0) {
+        await tx.task.deleteMany({
+          where: { projectId: existing.id },
+        });
+      }
+      await tx.project.delete({
+        where: { id: existing.id },
+      });
     });
 
     await this.auditLogsService.record({
@@ -812,11 +831,15 @@ export class ProjectsService {
       action: 'DELETE',
       entityType: 'PROJECT',
       entityId: String(existing.id),
-      description: `Deleted project "${existing.name}"`,
+      description: force
+        ? `Force deleted project "${existing.name}" (including ${taskCount} task(s))`
+        : `Deleted project "${existing.name}"`,
       oldValues: {
         name: existing.name,
         status: existing.status,
+        taskCount,
         teamId: existing.teamId !== null ? Number(existing.teamId) : null,
+        forced: force,
       },
       ipAddress: ctx.ipAddress,
       userAgent: ctx.userAgent,

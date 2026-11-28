@@ -20,7 +20,11 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { extractApiErrorMessage, projectsApi } from '../api/client';
+import {
+  extractApiErrorMessage,
+  isConflictError,
+  projectsApi,
+} from '../api/client';
 import {
   AssignableTeam,
   PERMISSIONS,
@@ -97,6 +101,7 @@ export const ProjectsPage: React.FC = () => {
   const [restoreError, setRestoreError] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<ProjectSummary | null>(null);
+  const [deleteForceMode, setDeleteForceMode] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -210,17 +215,21 @@ export const ProjectsPage: React.FC = () => {
     }
   };
 
-  const handleDeleteConfirm = async () => {
+  const handleDeleteConfirm = async (force = false) => {
     if (!deleteTarget) return;
     setDeleting(true);
     setDeleteError(null);
     try {
       const name = deleteTarget.name;
-      await projectsApi.remove(deleteTarget.id);
+      await projectsApi.remove(deleteTarget.id, force);
       setDeleteTarget(null);
+      setDeleteForceMode(false);
       setSuccessMessage(`Project "${name}" permanently deleted.`);
       await loadData();
     } catch (err) {
+      if (!force && isConflictError(err)) {
+        setDeleteForceMode(true);
+      }
       setDeleteError(extractApiErrorMessage(err));
     } finally {
       setDeleting(false);
@@ -249,9 +258,6 @@ export const ProjectsPage: React.FC = () => {
           <h2 className="text-xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
             Projects
           </h2>
-          <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-            Software projects, assigned teams, repository resources, and delivery milestones.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -462,9 +468,6 @@ export const ProjectsPage: React.FC = () => {
                       </Link>
                       {isArchived && <ProjectStatusBadge status={proj.status} />}
                     </div>
-                    <p className="mt-1 line-clamp-1 text-xs text-gray-500 dark:text-gray-400">
-                      {proj.description || 'No description provided'}
-                    </p>
                     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                       {proj.myRole && (
                         <span
@@ -490,7 +493,61 @@ export const ProjectsPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-gray-200/70 pt-3 dark:border-[#242934]">
+                  <div className="mt-3.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-gray-200/70 pt-3 dark:border-[#242934]">
+                    {!isArchived && canUpdate && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(proj)}
+                        title="Edit project"
+                        aria-label="Edit project"
+                        className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    )}
+                    {!isArchived && canArchive && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setArchiveError(null);
+                          setArchiveTarget(proj);
+                        }}
+                        title="Archive project"
+                        aria-label="Archive project"
+                        className="rounded-lg p-1.5 text-amber-600 transition hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-500/15"
+                      >
+                        <Archive className="h-4 w-4" />
+                      </button>
+                    )}
+                    {isArchived && canArchive && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRestoreError(null);
+                          setRestoreTarget(proj);
+                        }}
+                        title="Restore project"
+                        aria-label="Restore project"
+                        className="rounded-lg p-1.5 text-emerald-600 transition hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteForceMode(false);
+                          setDeleteError(null);
+                          setDeleteTarget(proj);
+                        }}
+                        title="Delete project"
+                        aria-label="Delete project"
+                        className="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                     <Link
                       to={`/projects/${proj.id}`}
                       className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-gray-800 dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
@@ -498,62 +555,6 @@ export const ProjectsPage: React.FC = () => {
                       <span>Details</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
-
-                    <div className="flex items-center gap-1">
-                      {!isArchived && canUpdate && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(proj)}
-                          title="Edit project"
-                          aria-label="Edit project"
-                          className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                      )}
-                      {!isArchived && canArchive && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setArchiveError(null);
-                            setArchiveTarget(proj);
-                          }}
-                          title="Archive project"
-                          aria-label="Archive project"
-                          className="rounded-lg p-1.5 text-amber-600 transition hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-500/15"
-                        >
-                          <Archive className="h-4 w-4" />
-                        </button>
-                      )}
-                      {isArchived && canArchive && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRestoreError(null);
-                            setRestoreTarget(proj);
-                          }}
-                          title="Restore project"
-                          aria-label="Restore project"
-                          className="rounded-lg p-1.5 text-emerald-600 transition hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                        </button>
-                      )}
-                      {!isArchived && canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeleteError(null);
-                            setDeleteTarget(proj);
-                          }}
-                          title="Delete project"
-                          aria-label="Delete project"
-                          className="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
                   </div>
                 </div>
               );
@@ -706,9 +707,6 @@ export const ProjectsPage: React.FC = () => {
                               <ProjectStatusBadge status={proj.status} />
                             )}
                           </div>
-                          <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                            {proj.description ?? 'No description'}
-                          </p>
                         </td>
 
                         <td className="px-3 py-3.5 align-middle">
@@ -756,14 +754,7 @@ export const ProjectsPage: React.FC = () => {
                         </td>
 
                         <td className="px-4 py-3.5 align-middle text-right">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            <Link
-                              to={`/projects/${proj.id}`}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-gray-800 dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
-                            >
-                              <span>Details</span>
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </Link>
+                          <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                             {!isArchived && canUpdate && (
                               <button
                                 type="button"
@@ -803,10 +794,11 @@ export const ProjectsPage: React.FC = () => {
                                 <RotateCcw className="h-4 w-4" />
                               </button>
                             )}
-                            {!isArchived && canDelete && (
+                            {canDelete && (
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setDeleteForceMode(false);
                                   setDeleteError(null);
                                   setDeleteTarget(proj);
                                 }}
@@ -817,6 +809,13 @@ export const ProjectsPage: React.FC = () => {
                                 <Trash2 className="h-4 w-4" />
                               </button>
                             )}
+                            <Link
+                              to={`/projects/${proj.id}`}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-gray-800 dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
+                            >
+                              <span>Details</span>
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
                           </div>
                         </td>
                       </tr>
@@ -864,13 +863,6 @@ export const ProjectsPage: React.FC = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-gray-100 pt-2.5 text-xs dark:border-[#242934]">
-                      <Link
-                        to={`/projects/${proj.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1 text-xs font-semibold text-white dark:bg-amber-500 dark:text-[#111317]"
-                      >
-                        <span>Details</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
                       {!isArchived && canUpdate && (
                         <button
                           type="button"
@@ -910,10 +902,11 @@ export const ProjectsPage: React.FC = () => {
                           <RotateCcw className="h-4 w-4" />
                         </button>
                       )}
-                      {!isArchived && canDelete && (
+                      {canDelete && (
                         <button
                           type="button"
                           onClick={() => {
+                            setDeleteForceMode(false);
                             setDeleteError(null);
                             setDeleteTarget(proj);
                           }}
@@ -924,6 +917,13 @@ export const ProjectsPage: React.FC = () => {
                           <Trash2 className="h-4 w-4" />
                         </button>
                       )}
+                      <Link
+                        to={`/projects/${proj.id}`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1 text-xs font-semibold text-white dark:bg-amber-500 dark:text-[#111317]"
+                      >
+                        <span>Details</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
                     </div>
                   </div>
                 );
@@ -1007,8 +1007,15 @@ export const ProjectsPage: React.FC = () => {
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={() => void handleDeleteConfirm()}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteForceMode(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleDeleteConfirm(false)}
+        onForceConfirm={() => void handleDeleteConfirm(true)}
+        forceMode={deleteForceMode}
+        forceConfirmText={deleteTarget?.name ?? ''}
         title="Delete Project"
         message={
           deleteTarget

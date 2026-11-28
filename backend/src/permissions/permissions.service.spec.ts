@@ -49,6 +49,7 @@ describe('PermissionsService', () => {
       },
       user: { findUnique: jest.fn(), findMany: jest.fn() },
       userPermission: {
+        findFirst: jest.fn(),
         findUnique: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
@@ -146,7 +147,7 @@ describe('PermissionsService', () => {
       isActive: true,
       module: { name: 'People', slug: 'people' },
     });
-    prisma.userPermission.findUnique.mockResolvedValue({
+    prisma.userPermission.findFirst.mockResolvedValue({
       id: BigInt(99),
       expiresAt: null,
     });

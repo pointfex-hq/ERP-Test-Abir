@@ -24,7 +24,11 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { extractApiErrorMessage, projectsApi } from '../api/client';
+import {
+  extractApiErrorMessage,
+  isConflictError,
+  projectsApi,
+} from '../api/client';
 import {
   AssignableTeam,
   AuditLogDetail,
@@ -159,6 +163,7 @@ export const ProjectDetailsPage: React.FC = () => {
 
   // Delete Confirm
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteForceMode, setDeleteForceMode] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -299,15 +304,19 @@ export const ProjectDetailsPage: React.FC = () => {
     }
   };
 
-  const handleConfirmDeleteProject = async () => {
+  const handleConfirmDeleteProject = async (force = false) => {
     if (!project) return;
     setDeleting(true);
     setDeleteError(null);
     try {
-      await projectsApi.remove(project.id);
+      await projectsApi.remove(project.id, force);
       setDeleteOpen(false);
+      setDeleteForceMode(false);
       navigate('/projects', { replace: true });
     } catch (err) {
+      if (!force && isConflictError(err)) {
+        setDeleteForceMode(true);
+      }
       setDeleteError(extractApiErrorMessage(err));
     } finally {
       setDeleting(false);
@@ -636,10 +645,11 @@ export const ProjectDetailsPage: React.FC = () => {
             </button>
           )}
 
-          {!isArchived && canDelete && (
+          {canDelete && (
             <button
               type="button"
               onClick={() => {
+                setDeleteForceMode(false);
                 setDeleteError(null);
                 setDeleteOpen(true);
               }}
@@ -1620,8 +1630,15 @@ export const ProjectDetailsPage: React.FC = () => {
       {/* Delete Project Confirm */}
       <ConfirmDialog
         isOpen={Boolean(deleteOpen)}
-        onClose={() => setDeleteOpen(false)}
-        onConfirm={() => void handleConfirmDeleteProject()}
+        onClose={() => {
+          setDeleteOpen(false);
+          setDeleteForceMode(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleConfirmDeleteProject(false)}
+        onForceConfirm={() => void handleConfirmDeleteProject(true)}
+        forceMode={deleteForceMode}
+        forceConfirmText={project.name}
         title="Delete Project"
         message={`Permanently delete "${project.name}"? This removes the project, its resources, and its milestones, and frees any assigned team.`}
         confirmLabel="Delete Project"

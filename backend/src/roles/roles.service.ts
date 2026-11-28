@@ -178,6 +178,7 @@ export class RolesService {
     id: number,
     actor: AuthenticatedUser,
     ctx?: RequestContext,
+    force = false,
   ): Promise<{ message: string }> {
     const existing = await this.prisma.role.findUnique({
       where: { id: BigInt(id) },
@@ -205,14 +206,35 @@ export class RolesService {
       throw new ForbiddenException('The protected CEO role cannot be deleted');
     }
 
-    if (existing._count.users > 0) {
+    if (existing._count.users > 0 && !force) {
       throw new ConflictException(
-        `Cannot delete role "${existing.name}" because it is assigned to ${existing._count.users} user(s)`,
+        `Cannot delete role "${existing.name}" because it is assigned to ${existing._count.users} user(s).`,
       );
     }
 
-    await this.prisma.role.delete({
-      where: { id: BigInt(id) },
+    await this.prisma.$transaction(async (tx) => {
+      if (existing._count.users > 0) {
+        const fallbackRole = await tx.role.findFirst({
+          where: {
+            id: { not: existing.id },
+            isProtected: false,
+          },
+          orderBy: { id: 'desc' },
+        });
+        if (!fallbackRole) {
+          throw new ConflictException(
+            'No fallback non-protected role is available to reassign affected users',
+          );
+        }
+        await tx.user.updateMany({
+          where: { roleId: existing.id },
+          data: { roleId: fallbackRole.id },
+        });
+      }
+
+      await tx.role.delete({
+        where: { id: BigInt(id) },
+      });
     });
 
     await this.auditLogsService.record({
@@ -224,10 +246,14 @@ export class RolesService {
       action: 'DELETE',
       entityType: 'Role',
       entityId: existing.id,
-      description: `Deleted unused role "${existing.name}"`,
+      description: force
+        ? `Force deleted role "${existing.name}" (${existing._count.users} user(s) reassigned)`
+        : `Deleted unused role "${existing.name}"`,
       oldValues: {
         name: existing.name,
         description: existing.description,
+        reassignedUsers: existing._count.users,
+        forced: force,
       },
       ipAddress: ctx?.ipAddress,
       userAgent: ctx?.userAgent,

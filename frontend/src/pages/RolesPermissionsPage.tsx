@@ -51,7 +51,14 @@ function formatShortDhaka(iso: string): string {
 function sortModulesForNavbar(
   mods: ModuleWithPermissions[],
 ): ModuleWithPermissions[] {
-  const order = ['people', 'teams', 'projects', 'roles_permissions', 'audit_logs'];
+  const order = [
+    'people',
+    'teams',
+    'projects',
+    'roles_permissions',
+    'tasks',
+    'audit_logs',
+  ];
   return [...mods].sort((a, b) => {
     const rankA = order.indexOf(a.slug);
     const rankB = order.indexOf(b.slug);

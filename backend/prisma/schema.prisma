@@ -48,6 +48,11 @@ model User {
   projectSnapshotMembers ProjectTeamMember[]   @relation("ProjectSnapshotMember")
   createdResources       ProjectResource[]     @relation("ProjectResourceCreator")
   createdMilestones      ProjectMilestone[]    @relation("ProjectMilestoneCreator")
+  assignedTasks          Task[]                @relation("TaskCurrentAssignee")
+  tasksAssignedByMe      TaskAssignment[]      @relation("TaskAssignedBy")
+  taskAssignmentHistory  TaskAssignment[]      @relation("TaskAssignedTo")
+  taskComments           TaskComment[]         @relation("TaskCommentAuthor")
+  taskAttachments        TaskAttachment[]      @relation("TaskAttachmentUploader")
 
   @@index([roleId], map: "idx_users_role_id")
   @@index([status], map: "idx_users_status")
@@ -102,6 +107,7 @@ model UserPermission {
   id           BigInt    @id @default(autoincrement())
   userId       BigInt    @map("user_id")
   permissionId BigInt    @map("permission_id")
+  projectId    BigInt?   @map("project_id")
   grantedBy    BigInt?   @map("granted_by")
   grantedAt    DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
   expiresAt    DateTime? @map("expires_at") @db.Timestamptz(3)
@@ -110,10 +116,12 @@ model UserPermission {
   user       User       @relation("UserPermissions", fields: [userId], references: [id], onDelete: Cascade)
   granter    User?      @relation("GrantedUserPermissions", fields: [grantedBy], references: [id], onDelete: SetNull)
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  project    Project?   @relation("ProjectScopedPermissions", fields: [projectId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, permissionId], map: "uq_user_permissions_user_permission")
+  @@index([userId, permissionId, projectId], map: "idx_user_permissions_user_perm_project")
   @@index([userId], map: "idx_user_permissions_user_id")
   @@index([permissionId], map: "idx_user_permissions_permission_id")
+  @@index([projectId], map: "idx_user_permissions_project_id")
   @@index([expiresAt], map: "idx_user_permissions_expires_at")
   @@map("user_permissions")
 }
@@ -205,6 +213,8 @@ model Project {
   snapshotMembers ProjectTeamMember[]
   resources       ProjectResource[]
   milestones      ProjectMilestone[]
+  tasks           Task[]
+  scopedPermissions UserPermission[] @relation("ProjectScopedPermissions")
 
   @@index([name], map: "idx_projects_name")
   @@index([status], map: "idx_projects_status")
@@ -289,4 +299,88 @@ model ProjectMilestone {
   @@index([status], map: "idx_project_milestones_status")
   @@index([dueDate], map: "idx_project_milestones_due_date")
   @@map("project_milestones")
+}
+
+model Task {
+  id           BigInt    @id @default(autoincrement())
+  taskNumber   String    @unique @map("task_number") @db.VarChar(30)
+  title        String    @db.VarChar(200)
+  description  String?   @db.Text
+  projectId    BigInt?   @map("project_id")
+  assignedToId BigInt    @map("assigned_to")
+  priority     String    @default("MEDIUM") @db.VarChar(20)
+  status       String    @default("TODO") @db.VarChar(20)
+  deadline     DateTime? @db.Timestamptz(3)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(3)
+  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project     Project?         @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  assignedTo  User             @relation("TaskCurrentAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  assignments TaskAssignment[]
+  comments    TaskComment[]
+  attachments TaskAttachment[]
+
+  @@index([projectId], map: "idx_tasks_project_id")
+  @@index([assignedToId], map: "idx_tasks_assigned_to")
+  @@index([status], map: "idx_tasks_status")
+  @@index([priority], map: "idx_tasks_priority")
+  @@index([deadline], map: "idx_tasks_deadline")
+  @@index([createdAt], map: "idx_tasks_created_at")
+  @@map("tasks")
+}
+
+model TaskAssignment {
+  id             BigInt   @id @default(autoincrement())
+  taskId         BigInt   @map("task_id")
+  assignedById   BigInt   @map("assigned_by")
+  assignedToId   BigInt   @map("assigned_to")
+  assignmentNote String?  @map("assignment_note") @db.VarChar(500)
+  assignedAt     DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  isCurrent      Boolean  @default(true) @map("is_current")
+
+  task       Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  assignedBy User @relation("TaskAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+  assignedTo User @relation("TaskAssignedTo", fields: [assignedToId], references: [id], onDelete: Restrict)
+
+  @@index([taskId], map: "idx_task_assignments_task_id")
+  @@index([assignedById], map: "idx_task_assignments_assigned_by")
+  @@index([assignedToId], map: "idx_task_assignments_assigned_to")
+  @@index([taskId, isCurrent], map: "idx_task_assignments_current")
+  @@map("task_assignments")
+}
+
+model TaskComment {
+  id        BigInt   @id @default(autoincrement())
+  taskId    BigInt   @map("task_id")
+  userId    BigInt   @map("user_id")
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation("TaskCommentAuthor", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([taskId], map: "idx_task_comments_task_id")
+  @@index([userId], map: "idx_task_comments_user_id")
+  @@map("task_comments")
+}
+
+model TaskAttachment {
+  id           BigInt   @id @default(autoincrement())
+  taskId       BigInt   @map("task_id")
+  uploadedById BigInt   @map("uploaded_by")
+  fileName     String   @map("file_name") @db.VarChar(200)
+  fileUrl      String   @map("file_url") @db.VarChar(1000)
+  fileType     String   @default("LINK") @map("file_type") @db.VarChar(40)
+  fileSize     Int?     @map("file_size")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  task       Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploadedBy User @relation("TaskAttachmentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([taskId], map: "idx_task_attachments_task_id")
+  @@index([uploadedById], map: "idx_task_attachments_uploaded_by")
+  @@map("task_attachments")
 }

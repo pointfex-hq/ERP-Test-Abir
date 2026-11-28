@@ -37,8 +37,9 @@ describe('TeamsService', () => {
       delete: jest.Mock;
       deleteMany: jest.Mock;
     };
-    project: { count: jest.Mock };
+    project: { count: jest.Mock; updateMany: jest.Mock };
     projectTeamSnapshot: { count: jest.Mock };
+    task: { findMany: jest.Mock };
     $transaction: jest.Mock;
   };
   let auditLogsService: { record: jest.Mock };
@@ -157,8 +158,9 @@ describe('TeamsService', () => {
         delete: jest.fn(),
         deleteMany: jest.fn(),
       },
-      project: { count: jest.fn().mockResolvedValue(0) },
+      project: { count: jest.fn().mockResolvedValue(0), updateMany: jest.fn() },
       projectTeamSnapshot: { count: jest.fn().mockResolvedValue(0) },
+      task: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(async (cb) => cb(prisma)),
     };
     auditLogsService = { record: jest.fn().mockResolvedValue(undefined) };
@@ -431,6 +433,24 @@ describe('TeamsService', () => {
       await expect(service.removeMember(100, 999, actor, ctx)).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('blocks removing a member who has active assigned tasks on the team project', async () => {
+      prisma.team.findUnique.mockResolvedValue(makeTeamEntity());
+      prisma.teamMember.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        teamId: BigInt(100),
+        userId: devUser.id,
+        user: devUser,
+      });
+      prisma.task.findMany.mockResolvedValueOnce([
+        { taskNumber: 'TSK-1003', assignedTo: { fullName: devUser.fullName } },
+      ]);
+
+      await expect(
+        service.removeMember(100, Number(devUser.id), actor, ctx),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.teamMember.delete).not.toHaveBeenCalled();
     });
   });
 

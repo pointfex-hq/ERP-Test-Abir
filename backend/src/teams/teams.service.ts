@@ -604,6 +604,14 @@ export class TeamsService {
       }
 
       addedUsers = await this.validateAssignableMembers(addedIds);
+
+      if (removedMemberships.length > 0) {
+        await this.assertMembersHaveNoActiveTeamTasks(
+          existing.id,
+          existing.name,
+          removedMemberships.map((m) => m.userId),
+        );
+      }
     } else if (nextPm) {
       const promotedMembership = existing.members.find(
         (m) => m.userId === nextPm!.id,
@@ -972,6 +980,39 @@ export class TeamsService {
     }
   }
 
+  private async assertMembersHaveNoActiveTeamTasks(
+    teamId: bigint,
+    teamName: string,
+    userIds: bigint[],
+  ): Promise<void> {
+    if (userIds.length === 0) return;
+
+    const blockingTasks = await this.prisma.task.findMany({
+      where: {
+        assignedToId: { in: userIds },
+        status: { notIn: ['COMPLETED', 'CANCELLED'] },
+        project: {
+          teamId,
+          status: 'ACTIVE',
+        },
+      },
+      select: {
+        taskNumber: true,
+        assignedTo: { select: { fullName: true } },
+      },
+      take: 10,
+    });
+
+    if (blockingTasks.length > 0) {
+      const taskRefs = blockingTasks
+        .map((t) => `${t.taskNumber} (${t.assignedTo.fullName})`)
+        .join(', ');
+      throw new ConflictException(
+        `Cannot remove member(s) from "${teamName}" while they have active assigned task(s): ${taskRefs}. Cancel, delete, or reassign those tasks first.`,
+      );
+    }
+  }
+
   async removeMember(
     teamId: number,
     userId: number,
@@ -1011,6 +1052,12 @@ export class TeamsService {
         `User #${userId} is not a member of team "${existing.name}"`,
       );
     }
+
+    await this.assertMembersHaveNoActiveTeamTasks(
+      existing.id,
+      existing.name,
+      [membership.userId],
+    );
 
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.teamMember.delete({
@@ -1167,6 +1214,7 @@ export class TeamsService {
     id: number,
     actor: AuthenticatedUser,
     ctx: RequestContext,
+    force = false,
   ): Promise<{ message: string }> {
     const existing = await this.prisma.team.findUnique({
       where: { id: BigInt(id) },
@@ -1181,30 +1229,16 @@ export class TeamsService {
       throw new NotFoundException(`Team #${id} was not found`);
     }
 
+    const hasRefs = await this.hasProjectReferences(existing.id);
+    const blockers: string[] = [];
     if (existing.status === 'DISSOLVED') {
-      await this.auditLogsService.record({
-        userId: actor.id,
-        userName: actor.fullName,
-        userEmail: actor.email,
-        userRole: actor.roleName,
-        module: 'TEAMS',
-        action: 'PROTECTED_ACTION_BLOCKED',
-        entityType: 'TEAM',
-        entityId: String(existing.id),
-        description: `Rejected deletion of dissolved team "${existing.name}" to preserve historical records`,
-        oldValues: {
-          name: existing.name,
-          status: existing.status,
-        },
-        ipAddress: ctx.ipAddress,
-        userAgent: ctx.userAgent,
-      });
-      throw new ConflictException(
-        'Dissolved teams must preserve their historical records and cannot be deleted',
-      );
+      blockers.push('the team is dissolved and preserves historical records');
+    }
+    if (hasRefs) {
+      blockers.push('it is referenced by active or historical project records');
     }
 
-    if (await this.hasProjectReferences(existing.id)) {
+    if (blockers.length > 0 && !force) {
       await this.auditLogsService.record({
         userId: actor.id,
         userName: actor.fullName,
@@ -1214,20 +1248,27 @@ export class TeamsService {
         action: 'PROTECTED_ACTION_BLOCKED',
         entityType: 'TEAM',
         entityId: String(existing.id),
-        description: `Rejected deletion of team "${existing.name}" because it has active or historical project references`,
+        description: `Normal deletion of team "${existing.name}" requires force confirmation (${blockers.join('; ')})`,
         oldValues: {
           name: existing.name,
           status: existing.status,
+          hasProjectReferences: hasRefs,
         },
         ipAddress: ctx.ipAddress,
         userAgent: ctx.userAgent,
       });
       throw new ConflictException(
-        'Cannot delete a team referenced by project records; dissolve it instead',
+        `Cannot delete team "${existing.name}" because ${blockers.join(' and ')}.`,
       );
     }
 
     await this.prisma.$transaction(async (tx) => {
+      if (hasRefs) {
+        await tx.project.updateMany({
+          where: { teamId: existing.id },
+          data: { teamId: null },
+        });
+      }
       await tx.teamMember.deleteMany({
         where: { teamId: existing.id },
       });
@@ -1245,13 +1286,16 @@ export class TeamsService {
       action: 'DELETE',
       entityType: 'TEAM',
       entityId: String(existing.id),
-      description: `Permanently deleted unused team "${existing.name}"`,
+      description: force
+        ? `Force deleted team "${existing.name}" (detached project references)`
+        : `Permanently deleted unused team "${existing.name}"`,
       oldValues: {
         name: existing.name,
         pmId: Number(existing.pm.id),
         pmName: existing.pm.fullName,
         memberCount: existing._count.members,
         memberIds: existing.members.map((m) => Number(m.userId)),
+        forced: force,
       },
       ipAddress: ctx.ipAddress,
       userAgent: ctx.userAgent,
