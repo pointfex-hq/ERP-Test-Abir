@@ -5,10 +5,8 @@ import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
 import { getEnvConfig } from './config/env.config';
 
-let cachedExpressAppPromise: Promise<Express> | null = null;
-
 /**
- * Create and configure the NestJS application shared by local server and Vercel serverless entrypoints.
+ * Create and configure the NestJS application (CORS, global `/api` prefix, validation, health routes).
  */
 export async function createNestApp(): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule);
@@ -46,22 +44,4 @@ export async function createNestApp(): Promise<INestApplication> {
   httpAdapter.get('/api/health', healthHandler);
 
   return app;
-}
-
-/**
- * Lazily initialize and cache the underlying Express instance for Vercel serverless invocations.
- */
-export async function getExpressApp(): Promise<Express> {
-  if (!cachedExpressAppPromise) {
-    cachedExpressAppPromise = (async () => {
-      const app = await createNestApp();
-      await app.init();
-      return app.getHttpAdapter().getInstance() as Express;
-    })().catch((error) => {
-      cachedExpressAppPromise = null;
-      throw error;
-    });
-  }
-
-  return cachedExpressAppPromise;
 }
