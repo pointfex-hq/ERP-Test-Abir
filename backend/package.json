@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "nest build",
+    "postinstall": "prisma generate",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "node scripts/run-with-env.mjs .env.local nest start",
     "start:dev": "node scripts/run-with-env.mjs .env.local nest start --watch",
