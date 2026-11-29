@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +13,7 @@ import { AuthorizationService } from '../authorization/authorization.service';
 import { AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { PERMISSIONS } from '../common/enums/permission.enum';
 import { RequestContext } from '../common/utils/request-context.util';
+import { WeeklyKpiService } from '../performance/services/weekly-kpi.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { QueryProjectsDto } from './dto/query-projects.dto';
@@ -85,7 +87,35 @@ export class ProjectsService {
     private readonly authorizationService: AuthorizationService,
     private readonly assignmentService: ProjectAssignmentService,
     private readonly snapshotService: ProjectSnapshotService,
+    @Optional() private readonly weeklyKpiService?: WeeklyKpiService,
   ) {}
+
+  private async recalculateAffectedKpisForProject(
+    tx: Prisma.TransactionClient,
+    projectId: bigint,
+  ) {
+    if (!this.weeklyKpiService) return;
+    const tasks = await tx.task.findMany({
+      where: {
+        projectId,
+        status: 'COMPLETED',
+        assignedPeriodId: { not: null },
+      },
+      select: { assignedToId: true, assignedPeriodId: true },
+    });
+    const seen = new Set<string>();
+    for (const t of tasks) {
+      if (!t.assignedPeriodId) continue;
+      const key = `${t.assignedToId.toString()}:${t.assignedPeriodId.toString()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      await this.weeklyKpiService.recalculateEmployeeAndSquadKpiInTx(
+        tx,
+        t.assignedToId,
+        t.assignedPeriodId,
+      );
+    }
+  }
 
   private toSlugBase(name: string): string {
     const base = name
@@ -611,13 +641,17 @@ export class ProjectsService {
     }
 
     const archivedAt = new Date();
-    const archived = await this.prisma.project.update({
-      where: { id: existing.id },
-      data: {
-        status: 'ARCHIVED',
-        archivedAt,
-      },
-      include: PROJECT_DETAIL_INCLUDE,
+    const archived = await this.prisma.$transaction(async (tx) => {
+      const updatedProj = await tx.project.update({
+        where: { id: existing.id },
+        data: {
+          status: 'ARCHIVED',
+          archivedAt,
+        },
+        include: PROJECT_DETAIL_INCLUDE,
+      });
+      await this.recalculateAffectedKpisForProject(tx, existing.id);
+      return updatedProj;
     });
 
     await this.auditLogsService.record({
@@ -715,6 +749,8 @@ export class ProjectsService {
             validatedTeam,
           );
         }
+
+        await this.recalculateAffectedKpisForProject(tx, proj.id);
 
         return tx.project.findUniqueOrThrow({
           where: { id: proj.id },

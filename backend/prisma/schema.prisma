@@ -16,8 +16,9 @@ model Role {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  users           User[]
-  rolePermissions RolePermission[]
+  users                  User[]
+  rolePermissions        RolePermission[]
+  roleCompensationRule   RoleCompensationRule?
 
   @@map("roles")
 }
@@ -72,6 +73,36 @@ model User {
   executiveEvaluationsGiven    ExecutiveWeeklyEvaluation[] @relation("ExecutiveEvalEvaluator")
   kpiHistoryEntries            KpiHistoryEntry[]           @relation("KpiHistoryEmployee")
   authorizedKpiHistories       KpiHistoryEntry[]           @relation("KpiHistoryAuthorizer")
+
+  capitalRequestsInitiated     CapitalRequest[]            @relation("CapitalRequester")
+  capitalRequestsReviewed      CapitalRequest[]            @relation("CapitalReviewer")
+  createdBudgets               BudgetAllocation[]          @relation("BudgetCreator")
+  budgetAdjustments            BudgetAdjustmentHistory[]   @relation("BudgetAdjustmentActor")
+  updatedFinanceSettings       FinanceSettings[]           @relation("FinanceSettingsUpdater")
+  updatedRoleCompRules         RoleCompensationRule[]      @relation("RoleCompUpdater")
+  salaryOverride               EmployeeSalaryOverride?     @relation("SalaryOverrideEmployee")
+  updatedSalaryOverrides       EmployeeSalaryOverride[]    @relation("SalaryOverrideUpdater")
+  approvedSalaryOverrides      EmployeeSalaryOverride[]    @relation("SalaryOverrideApprover")
+  policyRequestsInitiated      FinancePolicyChangeRequest[] @relation("PolicyRequester")
+  policyRequestsReviewed       FinancePolicyChangeRequest[] @relation("PolicyReviewer")
+  wallet                       EmployeeWallet?
+  manualAdjustmentsReceived    ManualAdjustment[]          @relation("ManualAdjEmployee")
+  manualAdjustmentsIssued      ManualAdjustment[]          @relation("ManualAdjIssuer")
+  manualAdjustmentsApproved    ManualAdjustment[]          @relation("ManualAdjApprover")
+  payrollRunsPrepared          PayrollRun[]                @relation("PayrollPreparer")
+  payrollRunsApproved          PayrollRun[]                @relation("PayrollApprover")
+  payrollRunsProcessed         PayrollRun[]                @relation("PayrollProcessor")
+  payrollItems                 PayrollItem[]               @relation("PayrollItemEmployee")
+  payrollItemsPaid             PayrollItem[]               @relation("PayrollItemPayer")
+  disciplinaryPenaltyCharges   DisciplinaryPenaltyCharge[]
+  financeTransactionsEmployee  FinanceTransaction[]        @relation("FinanceTxEmployee")
+  financeTransactionsInitiated FinanceTransaction[]        @relation("FinanceTxInitiator")
+  financeTransactionsApproved  FinanceTransaction[]        @relation("FinanceTxApprover")
+  notifications                Notification[]
+  budgetRequestsInitiated      ProjectBudgetRequest[]      @relation("ProjectBudgetRequester")
+  budgetRequestsReviewed       ProjectBudgetRequest[]      @relation("ProjectBudgetReviewer")
+  developerCommitments         DeveloperBudgetCommitment[] @relation("DeveloperCommitmentEmployee")
+  updatedDeveloperCommitments  DeveloperBudgetCommitment[] @relation("DeveloperCommitmentUpdater")
 
   @@index([roleId], map: "idx_users_role_id")
   @@index([status], map: "idx_users_status")
@@ -191,6 +222,12 @@ model Team {
   taskSatisfactionSummaries TaskSatisfactionSummary[]
   squadWeeklyKpis      SquadWeeklyKpi[]
   kpiHistoryEntries    KpiHistoryEntry[]
+  budgetAllocations    BudgetAllocation[]
+  budgetRequests       ProjectBudgetRequest[]
+  manualAdjustments    ManualAdjustment[]
+  payrollRuns          PayrollRun[]
+  payrollItems         PayrollItem[]
+  financeTransactions  FinanceTransaction[]
 
   @@index([pmId], map: "idx_teams_pm_id")
   @@index([status], map: "idx_teams_status")
@@ -238,6 +275,11 @@ model Project {
   tasks           Task[]
   scopedPermissions UserPermission[] @relation("ProjectScopedPermissions")
   taskSatisfactionSummaries TaskSatisfactionSummary[]
+  budgetAllocations BudgetAllocation[]
+  budgetRequests    ProjectBudgetRequest[]
+  manualAdjustments ManualAdjustment[]
+  payrollRuns       PayrollRun[]
+  financeTransactions FinanceTransaction[]
 
   @@index([name], map: "idx_projects_name")
   @@index([status], map: "idx_projects_status")
@@ -434,6 +476,11 @@ model EvaluationPeriod {
   disciplinaryActions       DisciplinaryAction[]
   executiveEvaluations      ExecutiveWeeklyEvaluation[]
   kpiHistoryEntries         KpiHistoryEntry[]
+  budgetAllocations         BudgetAllocation[]
+  manualAdjustments         ManualAdjustment[]
+  payrollRuns               PayrollRun[]
+  payrollItems              PayrollItem[]
+  financeTransactions       FinanceTransaction[]
 
   @@index([startAt, endAt], map: "idx_evaluation_periods_bounds")
   @@map("evaluation_periods")
@@ -615,6 +662,7 @@ model DisciplinaryAction {
   user             User             @relation("DisciplinaryEmployee", fields: [userId], references: [id], onDelete: Cascade)
   evaluationPeriod EvaluationPeriod @relation(fields: [evaluationPeriodId], references: [id], onDelete: Restrict)
   authorizedBy     User?            @relation("DisciplinaryAuthorizer", fields: [authorizedById], references: [id], onDelete: SetNull)
+  penaltyCharge    DisciplinaryPenaltyCharge?
 
   @@index([userId, evaluationPeriodId], map: "idx_disciplinary_actions_user_period")
   @@map("disciplinary_actions")
@@ -666,4 +714,411 @@ model KpiHistoryEntry {
   @@index([userId, evaluationPeriodId], map: "idx_kpi_history_user_period")
   @@index([taskId], map: "idx_kpi_history_task_id")
   @@map("kpi_history_entries")
+}
+
+// ==========================================
+// Virtual Finance Management Module (BDT)
+// ==========================================
+
+model CompanyFund {
+  id                   BigInt   @id @default(autoincrement())
+  totalCapitalReceived Float    @default(0) @map("total_capital_received")
+  currentBalance       Float    @default(0) @map("current_balance")
+  totalSalaryPaid      Float    @default(0) @map("total_salary_paid")
+  totalBonusPaid       Float    @default(0) @map("total_bonus_paid")
+  totalPenaltyDeducted Float    @default(0) @map("total_penalty_deducted")
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("company_fund")
+}
+
+model CapitalRequest {
+  id            BigInt    @id @default(autoincrement())
+  requestType   String    @map("request_type") @db.VarChar(30)
+  amount        Float
+  reason        String    @db.VarChar(500)
+  description   String?   @db.Text
+  status        String    @default("PENDING") @db.VarChar(20)
+  requestedById BigInt    @map("requested_by")
+  reviewedById  BigInt?   @map("reviewed_by")
+  reviewNote    String?   @map("review_note") @db.VarChar(500)
+  reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  requestedBy User  @relation("CapitalRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy  User? @relation("CapitalReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status], map: "idx_capital_requests_status")
+  @@map("capital_requests")
+}
+
+model ProjectBudgetRequest {
+  id            BigInt    @id @default(autoincrement())
+  teamId        BigInt    @map("team_id")
+  projectId     BigInt?   @map("project_id")
+  amount        Float
+  reason        String    @db.VarChar(500)
+  status        String    @default("PENDING") @db.VarChar(20)
+  requestedById BigInt    @map("requested_by")
+  reviewedById  BigInt?   @map("reviewed_by")
+  reviewNote    String?   @map("review_note") @db.VarChar(500)
+  reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  team        Team     @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  requestedBy User     @relation("ProjectBudgetRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy  User?    @relation("ProjectBudgetReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([teamId, status], map: "idx_project_budget_requests_team_status")
+  @@map("project_budget_requests")
+}
+
+model BudgetAllocation {
+  id                 BigInt   @id @default(autoincrement())
+  teamId             BigInt   @map("team_id")
+  projectId          BigInt?  @map("project_id")
+  evaluationPeriodId BigInt?  @map("evaluation_period_id")
+  roundLabel         String   @map("round_label") @db.VarChar(120)
+  allocatedAmount    Float    @map("allocated_amount")
+  spentAmount        Float    @default(0) @map("spent_amount")
+  status             String   @default("ACTIVE") @db.VarChar(20)
+  note               String?  @db.VarChar(500)
+  createdById        BigInt?  @map("created_by")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  team                 Team                        @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  project              Project?                    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  evaluationPeriod     EvaluationPeriod?           @relation(fields: [evaluationPeriodId], references: [id], onDelete: SetNull)
+  createdBy            User?                       @relation("BudgetCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  history              BudgetAdjustmentHistory[]
+  developerCommitments DeveloperBudgetCommitment[]
+  payrollRuns          PayrollRun[]
+  payrollItems         PayrollItem[]
+  manualAdjustments    ManualAdjustment[]
+  transactions         FinanceTransaction[]
+
+  @@index([teamId, status], map: "idx_budget_allocations_team_status")
+  @@index([projectId], map: "idx_budget_allocations_project")
+  @@map("budget_allocations")
+}
+
+model DeveloperBudgetCommitment {
+  id                 BigInt   @id @default(autoincrement())
+  budgetAllocationId BigInt   @map("budget_allocation_id")
+  userId             BigInt   @map("user_id")
+  committedAmount    Float    @default(0) @map("committed_amount")
+  paidAmount         Float    @default(0) @map("paid_amount")
+  note               String?  @db.VarChar(500)
+  updatedById        BigInt?  @map("updated_by")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  budgetAllocation BudgetAllocation @relation(fields: [budgetAllocationId], references: [id], onDelete: Cascade)
+  user             User             @relation("DeveloperCommitmentEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  updatedBy        User?            @relation("DeveloperCommitmentUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([budgetAllocationId, userId], map: "uq_dev_commitment_alloc_user")
+  @@index([userId], map: "idx_dev_commitments_user_id")
+  @@map("developer_budget_commitments")
+}
+
+model BudgetAdjustmentHistory {
+  id                 BigInt   @id @default(autoincrement())
+  budgetAllocationId BigInt   @map("budget_allocation_id")
+  actionType         String   @map("action_type") @db.VarChar(30)
+  amountDelta        Float    @map("amount_delta")
+  previousAllocated  Float    @map("previous_allocated")
+  newAllocated       Float    @map("new_allocated")
+  previousSpent      Float    @map("previous_spent")
+  newSpent           Float    @map("new_spent")
+  relatedBudgetId    BigInt?  @map("related_budget_id")
+  reason             String   @db.VarChar(500)
+  actorId            BigInt?  @map("actor_id")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  budgetAllocation BudgetAllocation @relation(fields: [budgetAllocationId], references: [id], onDelete: Cascade)
+  actor            User?            @relation("BudgetAdjustmentActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([budgetAllocationId, createdAt], map: "idx_budget_history_alloc_created")
+  @@map("budget_adjustment_history")
+}
+
+model FinanceSettings {
+  id                                 BigInt   @id @default(autoincrement())
+  defaultWeeklyBaseSalary            Float    @default(2500) @map("default_weekly_base_salary")
+  kpiBonusThreshold                  Float    @default(70) @map("kpi_bonus_threshold")
+  kpiBonusRatePerPoint               Float    @default(5) @map("kpi_bonus_rate_per_point")
+  maxBonusPercent                    Float?   @default(100) @map("max_bonus_percent")
+  maxBonusAmount                     Float?   @map("max_bonus_amount")
+  kpiPenaltyThreshold                Float    @default(60) @map("kpi_penalty_threshold")
+  kpiPenaltyRatePerPoint             Float    @default(2) @map("kpi_penalty_rate_per_point")
+  maxPenaltyPercent                  Float?   @default(50) @map("max_penalty_percent")
+  maxPenaltyAmount                   Float?   @map("max_penalty_amount")
+  paymentFrequency                   String   @default("WEEKLY") @map("payment_frequency") @db.VarChar(20)
+  requireCeoApprovalForMajorChanges  Boolean  @default(true) @map("require_ceo_approval_for_major_changes")
+  requireCeoApprovalForCLevelSalaries Boolean @default(true) @map("require_ceo_approval_for_c_level_salaries")
+  requireApprovalForManualAdjustments Boolean @default(true) @map("require_approval_for_manual_adjustments")
+  requireApprovalForKpiPenalties     Boolean  @default(false) @map("require_approval_for_kpi_penalties")
+  updatedById                        BigInt?  @map("updated_by")
+  updatedAt                          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  updatedBy User? @relation("FinanceSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("finance_settings")
+}
+
+model RoleCompensationRule {
+  id                     BigInt   @id @default(autoincrement())
+  roleId                 BigInt   @unique @map("role_id")
+  weeklyBaseSalary       Float    @map("weekly_base_salary")
+  kpiBonusThreshold      Float?   @map("kpi_bonus_threshold")
+  kpiBonusRatePerPoint   Float?   @map("kpi_bonus_rate_per_point")
+  maxBonusPercent        Float?   @map("max_bonus_percent")
+  maxBonusAmount         Float?   @map("max_bonus_amount")
+  kpiPenaltyThreshold    Float?   @map("kpi_penalty_threshold")
+  kpiPenaltyRatePerPoint Float?   @map("kpi_penalty_rate_per_point")
+  maxPenaltyPercent      Float?   @map("max_penalty_percent")
+  maxPenaltyAmount       Float?   @map("max_penalty_amount")
+  updatedById            BigInt?  @map("updated_by")
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  role      Role  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  updatedBy User? @relation("RoleCompUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("role_compensation_rules")
+}
+
+model EmployeeSalaryOverride {
+  id               BigInt   @id @default(autoincrement())
+  userId           BigInt   @unique @map("user_id")
+  weeklyBaseSalary Float    @map("weekly_base_salary")
+  reason           String?  @db.VarChar(500)
+  status           String   @default("APPROVED") @db.VarChar(30)
+  pendingSalary    Float?   @map("pending_salary")
+  pendingReason    String?  @map("pending_reason") @db.VarChar(500)
+  updatedById      BigInt?  @map("updated_by")
+  approvedById     BigInt?  @map("approved_by")
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user       User  @relation("SalaryOverrideEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  updatedBy  User? @relation("SalaryOverrideUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  approvedBy User? @relation("SalaryOverrideApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@map("employee_salary_overrides")
+}
+
+model FinancePolicyChangeRequest {
+  id            BigInt    @id @default(autoincrement())
+  title         String    @db.VarChar(160)
+  payload       Json
+  reason        String    @db.VarChar(500)
+  status        String    @default("PENDING") @db.VarChar(20)
+  requestedById BigInt    @map("requested_by")
+  reviewedById  BigInt?   @map("reviewed_by")
+  reviewNote    String?   @map("review_note") @db.VarChar(500)
+  reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  requestedBy User  @relation("PolicyRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy  User? @relation("PolicyReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status], map: "idx_finance_policy_requests_status")
+  @@map("finance_policy_change_requests")
+}
+
+model EmployeeWallet {
+  id                     BigInt   @id @default(autoincrement())
+  userId                 BigInt   @unique @map("user_id")
+  balance                Float    @default(0)
+  totalSalaryReceived    Float    @default(0) @map("total_salary_received")
+  totalBonusesReceived   Float    @default(0) @map("total_bonuses_received")
+  totalPenaltiesDeducted Float    @default(0) @map("total_penalties_deducted")
+  totalEarnings          Float    @default(0) @map("total_earnings")
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("employee_wallets")
+}
+
+model ManualAdjustment {
+  id                 BigInt    @id @default(autoincrement())
+  userId             BigInt    @map("user_id")
+  teamId             BigInt?   @map("team_id")
+  projectId          BigInt?   @map("project_id")
+  evaluationPeriodId BigInt?   @map("evaluation_period_id")
+  budgetAllocationId BigInt?   @map("budget_allocation_id")
+  adjustmentType     String    @map("adjustment_type") @db.VarChar(20)
+  category           String    @db.VarChar(60)
+  amount             Float
+  reason             String    @db.VarChar(500)
+  status             String    @default("PENDING") @db.VarChar(20)
+  applyTiming        String    @default("IMMEDIATE") @map("apply_timing") @db.VarChar(20)
+  payrollItemId      BigInt?   @map("payroll_item_id")
+  issuedById         BigInt    @map("issued_by")
+  approvedById       BigInt?   @map("approved_by")
+  approvedAt         DateTime? @map("approved_at") @db.Timestamptz(3)
+  reviewNote         String?   @map("review_note") @db.VarChar(500)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user             User              @relation("ManualAdjEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  team             Team?             @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  project          Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  evaluationPeriod EvaluationPeriod? @relation(fields: [evaluationPeriodId], references: [id], onDelete: SetNull)
+  budgetAllocation BudgetAllocation? @relation(fields: [budgetAllocationId], references: [id], onDelete: SetNull)
+  payrollItem      PayrollItem?      @relation(fields: [payrollItemId], references: [id], onDelete: SetNull)
+  issuedBy         User              @relation("ManualAdjIssuer", fields: [issuedById], references: [id], onDelete: Restrict)
+  approvedBy       User?             @relation("ManualAdjApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, status], map: "idx_manual_adjustments_user_status")
+  @@index([teamId, status], map: "idx_manual_adjustments_team_status")
+  @@map("manual_adjustments")
+}
+
+model PayrollRun {
+  id                 BigInt    @id @default(autoincrement())
+  teamId             BigInt    @map("team_id")
+  projectId          BigInt?   @map("project_id")
+  budgetAllocationId BigInt?   @map("budget_allocation_id")
+  evaluationPeriodId BigInt    @map("evaluation_period_id")
+  roundLabel         String?   @map("round_label") @db.VarChar(120)
+  status             String    @default("DRAFT") @db.VarChar(20)
+  totalBaseSalary    Float     @default(0) @map("total_base_salary")
+  totalKpiBonus      Float     @default(0) @map("total_kpi_bonus")
+  totalManualBonus   Float     @default(0) @map("total_manual_bonus")
+  totalKpiPenalty    Float     @default(0) @map("total_kpi_penalty")
+  totalManualPenalty Float     @default(0) @map("total_manual_penalty")
+  totalNetPayout     Float     @default(0) @map("total_net_payout")
+  preparedById       BigInt?   @map("prepared_by")
+  approvedById       BigInt?   @map("approved_by")
+  approvedAt         DateTime? @map("approved_at") @db.Timestamptz(3)
+  processedById      BigInt?   @map("processed_by")
+  processedAt        DateTime? @map("processed_at") @db.Timestamptz(3)
+  note               String?   @db.VarChar(500)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  team             Team              @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  project          Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  budgetAllocation BudgetAllocation? @relation(fields: [budgetAllocationId], references: [id], onDelete: SetNull)
+  evaluationPeriod EvaluationPeriod  @relation(fields: [evaluationPeriodId], references: [id], onDelete: Restrict)
+  preparedBy       User?             @relation("PayrollPreparer", fields: [preparedById], references: [id], onDelete: SetNull)
+  approvedBy       User?             @relation("PayrollApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  processedBy      User?             @relation("PayrollProcessor", fields: [processedById], references: [id], onDelete: SetNull)
+  items            PayrollItem[]
+
+  @@unique([teamId, evaluationPeriodId], map: "uq_payroll_run_team_period")
+  @@map("payroll_runs")
+}
+
+model PayrollItem {
+  id                         BigInt    @id @default(autoincrement())
+  payrollRunId               BigInt    @map("payroll_run_id")
+  userId                     BigInt    @map("user_id")
+  teamId                     BigInt?   @map("team_id")
+  evaluationPeriodId         BigInt    @map("evaluation_period_id")
+  budgetAllocationId         BigInt?   @map("budget_allocation_id")
+  roleNameSnapshot           String    @map("role_name_snapshot") @db.VarChar(100)
+  baseSalarySnapshot         Float     @map("base_salary_snapshot")
+  kpiScoreSnapshot           Float?    @map("kpi_score_snapshot")
+  squadKpiScore              Float?    @map("squad_kpi_score")
+  kpiStatusSnapshot          String    @map("kpi_status_snapshot") @db.VarChar(20)
+  kpiDeductionPointsSnapshot Float     @default(0) @map("kpi_deduction_points_snapshot")
+  kpiBonusAmount             Float     @default(0) @map("kpi_bonus_amount")
+  kpiPenaltyAmount           Float     @default(0) @map("kpi_penalty_amount")
+  manualBonusAmount          Float     @default(0) @map("manual_bonus_amount")
+  manualPenaltyAmount        Float     @default(0) @map("manual_penalty_amount")
+  netEarnings                Float     @map("net_earnings")
+  ruleSnapshot               Json?     @map("rule_snapshot")
+  status                     String    @default("PENDING") @db.VarChar(20)
+  paidAt                     DateTime? @map("paid_at") @db.Timestamptz(3)
+  paidById                   BigInt?   @map("paid_by")
+  createdAt                  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  payrollRun        PayrollRun                  @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  user              User                        @relation("PayrollItemEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  team              Team?                       @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  evaluationPeriod  EvaluationPeriod            @relation(fields: [evaluationPeriodId], references: [id], onDelete: Restrict)
+  budgetAllocation  BudgetAllocation?           @relation(fields: [budgetAllocationId], references: [id], onDelete: SetNull)
+  paidBy            User?                       @relation("PayrollItemPayer", fields: [paidById], references: [id], onDelete: SetNull)
+  manualAdjustments ManualAdjustment[]
+  penaltyCharges    DisciplinaryPenaltyCharge[]
+  transactions      FinanceTransaction[]
+
+  @@unique([payrollRunId, userId], map: "uq_payroll_item_run_user")
+  @@index([payrollRunId], map: "idx_payroll_items_run")
+  @@index([userId, evaluationPeriodId], map: "idx_payroll_items_user_period")
+  @@map("payroll_items")
+}
+
+model DisciplinaryPenaltyCharge {
+  id                   BigInt   @id @default(autoincrement())
+  disciplinaryActionId BigInt   @unique @map("disciplinary_action_id")
+  payrollItemId        BigInt?  @map("payroll_item_id")
+  userId               BigInt   @map("user_id")
+  amountCharged        Float    @map("amount_charged")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  disciplinaryAction DisciplinaryAction @relation(fields: [disciplinaryActionId], references: [id], onDelete: Cascade)
+  payrollItem        PayrollItem?       @relation(fields: [payrollItemId], references: [id], onDelete: SetNull)
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("disciplinary_penalty_charges")
+}
+
+model FinanceTransaction {
+  id                 BigInt   @id @default(autoincrement())
+  txReference        String   @unique @map("tx_reference") @db.VarChar(40)
+  txType             String   @map("tx_type") @db.VarChar(40)
+  direction          String?  @db.VarChar(10)
+  amount             Float
+  sourceAccount      String   @map("source_account") @db.VarChar(120)
+  destinationAccount String   @map("destination_account") @db.VarChar(120)
+  teamId             BigInt?  @map("team_id")
+  projectId          BigInt?  @map("project_id")
+  employeeId         BigInt?  @map("employee_id")
+  evaluationPeriodId BigInt?  @map("evaluation_period_id")
+  budgetAllocationId BigInt?  @map("budget_allocation_id")
+  payrollItemId      BigInt?  @map("payroll_item_id")
+  reversedTxId       BigInt?  @map("reversed_tx_id")
+  status             String   @default("COMPLETED") @db.VarChar(20)
+  description        String   @db.VarChar(500)
+  initiatedById      BigInt?  @map("initiated_by")
+  approvedById       BigInt?  @map("approved_by")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  team             Team?               @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  project          Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  employee         User?               @relation("FinanceTxEmployee", fields: [employeeId], references: [id], onDelete: SetNull)
+  evaluationPeriod EvaluationPeriod?   @relation(fields: [evaluationPeriodId], references: [id], onDelete: SetNull)
+  budgetAllocation BudgetAllocation?   @relation(fields: [budgetAllocationId], references: [id], onDelete: SetNull)
+  payrollItem      PayrollItem?        @relation(fields: [payrollItemId], references: [id], onDelete: SetNull)
+  initiatedBy      User?               @relation("FinanceTxInitiator", fields: [initiatedById], references: [id], onDelete: SetNull)
+  approvedBy       User?               @relation("FinanceTxApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([txType, createdAt], map: "idx_finance_tx_type_created")
+  @@index([employeeId, createdAt], map: "idx_finance_tx_emp_created")
+  @@index([teamId, createdAt], map: "idx_finance_tx_team_created")
+  @@index([projectId, createdAt], map: "idx_finance_tx_project_created")
+  @@map("finance_transactions")
+}
+
+model Notification {
+  id        BigInt    @id @default(autoincrement())
+  userId    BigInt    @map("user_id")
+  type      String    @db.VarChar(60)
+  title     String    @db.VarChar(180)
+  message   String    @db.VarChar(600)
+  link      String?   @db.VarChar(300)
+  metadata  Json?
+  isRead    Boolean   @default(false) @map("is_read")
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt], map: "idx_notifications_user_read_created")
+  @@map("notifications")
 }

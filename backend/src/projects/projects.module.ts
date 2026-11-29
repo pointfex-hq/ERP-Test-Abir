@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PerformanceModule } from '../performance/performance.module';
 import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
 import { ProjectAssignmentService } from './services/project-assignment.service';
@@ -7,6 +8,7 @@ import { ProjectResourceService } from './services/project-resource.service';
 import { ProjectMilestoneService } from './services/project-milestone.service';
 
 @Module({
+  imports: [PerformanceModule],
   controllers: [ProjectsController],
   providers: [
     ProjectsService,

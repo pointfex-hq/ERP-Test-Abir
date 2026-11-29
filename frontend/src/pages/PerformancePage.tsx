@@ -226,7 +226,7 @@ export const PerformancePage: React.FC = () => {
             projectId: selectedProjectId,
           }),
           projectsApi
-            .list({ limit: 50 })
+            .list({ status: 'ACTIVE', limit: 50 })
             .then((r) => r.data)
             .catch(() => []),
           performanceApi

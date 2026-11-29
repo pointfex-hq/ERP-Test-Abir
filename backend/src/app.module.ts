@@ -14,6 +14,7 @@ import { TeamsModule } from './teams/teams.module';
 import { ProjectsModule } from './projects/projects.module';
 import { TasksModule } from './tasks/tasks.module';
 import { PerformanceModule } from './performance/performance.module';
+import { FinanceModule } from './finance/finance.module';
 
 const resolvedEnvFile =
   process.env.ENV_FILE ||
@@ -39,6 +40,7 @@ const resolvedEnvFile =
     ProjectsModule,
     TasksModule,
     PerformanceModule,
+    FinanceModule,
   ],
 })
 export class AppModule {}

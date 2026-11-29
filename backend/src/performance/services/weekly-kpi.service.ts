@@ -38,11 +38,21 @@ export class WeeklyKpiService {
         where: {
           assignedToId: userId,
           status: 'COMPLETED',
-          OR: [
-            { assignedPeriodId: evaluationPeriodId },
+          AND: [
             {
-              assignedPeriodId: null,
-              createdAt: { gte: period.startAt, lt: period.endAt },
+              OR: [
+                { projectId: null },
+                { project: { status: 'ACTIVE' } },
+              ],
+            },
+            {
+              OR: [
+                { assignedPeriodId: evaluationPeriodId },
+                {
+                  assignedPeriodId: null,
+                  createdAt: { gte: period.startAt, lt: period.endAt },
+                },
+              ],
             },
           ],
         },

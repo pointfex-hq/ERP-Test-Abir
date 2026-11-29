@@ -17,6 +17,7 @@ import { TasksPage } from './pages/TasksPage';
 import { TaskDetailsPage } from './pages/TaskDetailsPage';
 import { PerformancePage } from './pages/PerformancePage';
 import { PerformanceDetailsPage } from './pages/PerformanceDetailsPage';
+import { FinancePage } from './pages/FinancePage';
 import { PERMISSIONS } from './types';
 import { hasAnyPermission, hasPermission } from './utils/permissions';
 
@@ -117,15 +118,7 @@ export const App: React.FC = () => {
                 path="performance/details"
                 element={<PerformanceDetailsPage />}
               />
-              <Route
-                path="finance"
-                element={
-                  <PlaceholderPage
-                    title="Finance"
-                    description="Finance and virtual currency will be added in a future phase."
-                  />
-                }
-              />
+              <Route path="finance" element={<FinancePage />} />
               <Route
                 path="reports"
                 element={

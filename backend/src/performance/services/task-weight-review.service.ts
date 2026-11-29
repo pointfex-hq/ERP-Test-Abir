@@ -29,7 +29,7 @@ export class TaskWeightReviewService {
     private readonly prisma: PrismaService,
     private readonly authorizationService: AuthorizationService,
     private readonly xpCalculationService: XpCalculationService,
-  ) {}
+  ) { }
 
   resolveProposedWeightValue(dto: ProposeTaskWeightDto): number {
     if (dto.category === 'CUSTOM') {
@@ -57,6 +57,7 @@ export class TaskWeightReviewService {
           select: {
             id: true,
             name: true,
+            status: true,
             team: { select: { pmId: true } },
             teamSnapshot: { select: { pmId: true } },
           },
@@ -66,6 +67,11 @@ export class TaskWeightReviewService {
     });
     if (!task) {
       throw new NotFoundException(`Task #${taskId} not found`);
+    }
+    if (task.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Tasks belonging to an archived project cannot have weights proposed or revised',
+      );
     }
 
     const actorId = BigInt(actor.id);
@@ -302,6 +308,7 @@ export class TaskWeightReviewService {
             title: true,
             status: true,
             assignedToId: true,
+            project: { select: { status: true } },
           },
         },
       },
@@ -309,6 +316,11 @@ export class TaskWeightReviewService {
 
     if (!existing) {
       throw new NotFoundException(`Task weight proposal #${weightId} not found`);
+    }
+    if (existing.task.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Cannot review task weights for an archived project',
+      );
     }
 
     const actorId = BigInt(actor.id);
@@ -443,7 +455,9 @@ export class TaskWeightReviewService {
     const where: Prisma.TaskWeightWhereInput = {
       status: query.status ? query.status : { not: 'REJECTED' },
     };
-    const taskFilter: Prisma.TaskWhereInput = {};
+    const taskFilter: Prisma.TaskWhereInput = {
+      OR: [{ projectId: null }, { project: { status: 'ACTIVE' } }],
+    };
     if (query.projectId) {
       taskFilter.projectId = BigInt(query.projectId);
     }
@@ -565,21 +579,21 @@ export class TaskWeightReviewService {
         completedAt: w.task.completedAt,
         evaluationPeriod: w.task.assignedPeriod
           ? {
-              id: Number(w.task.assignedPeriod.id),
-              periodKey: w.task.assignedPeriod.periodKey,
-              label: w.task.assignedPeriod.label,
-            }
+            id: Number(w.task.assignedPeriod.id),
+            periodKey: w.task.assignedPeriod.periodKey,
+            label: w.task.assignedPeriod.label,
+          }
           : null,
         project: w.task.project
           ? {
-              id: Number(w.task.project.id),
-              name: w.task.project.name,
-              teamId: resolvedTeamId !== null ? Number(resolvedTeamId) : null,
-              teamName:
-                w.task.project.team?.name ??
-                w.task.project.teamSnapshot?.teamName ??
-                null,
-            }
+            id: Number(w.task.project.id),
+            name: w.task.project.name,
+            teamId: resolvedTeamId !== null ? Number(resolvedTeamId) : null,
+            teamName:
+              w.task.project.team?.name ??
+              w.task.project.teamSnapshot?.teamName ??
+              null,
+          }
           : null,
         assignee: {
           id: Number(w.task.assignedTo.id),
@@ -602,17 +616,17 @@ export class TaskWeightReviewService {
         reviewedAt: w.reviewedAt,
         proposedBy: w.proposedBy
           ? {
-              id: Number(w.proposedBy.id),
-              fullName: w.proposedBy.fullName,
-              roleName: w.proposedBy.role.name,
-            }
+            id: Number(w.proposedBy.id),
+            fullName: w.proposedBy.fullName,
+            roleName: w.proposedBy.role.name,
+          }
           : null,
         reviewedBy: w.reviewedBy
           ? {
-              id: Number(w.reviewedBy.id),
-              fullName: w.reviewedBy.fullName,
-              roleName: w.reviewedBy.role.name,
-            }
+            id: Number(w.reviewedBy.id),
+            fullName: w.reviewedBy.fullName,
+            roleName: w.reviewedBy.role.name,
+          }
           : null,
         xpAwardedTotal: w.task.xpTransactions.reduce(
           (sum, tx) => sum + tx.xpDelta,
@@ -638,10 +652,10 @@ export class TaskWeightReviewService {
           createdAt: h.createdAt,
           actor: h.actor
             ? {
-                id: Number(h.actor.id),
-                fullName: h.actor.fullName,
-                roleName: h.actor.role.name,
-              }
+              id: Number(h.actor.id),
+              fullName: h.actor.fullName,
+              roleName: h.actor.role.name,
+            }
             : null,
         })),
       };

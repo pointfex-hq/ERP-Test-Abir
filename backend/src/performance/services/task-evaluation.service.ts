@@ -120,6 +120,7 @@ export class TaskEvaluationService {
         project: {
           select: {
             id: true,
+            status: true,
             teamId: true,
             team: { select: { id: true, pmId: true } },
             teamSnapshot: { select: { teamId: true, pmId: true } },
@@ -131,6 +132,11 @@ export class TaskEvaluationService {
 
     if (!task) {
       throw new NotFoundException(`Task #${taskId} not found`);
+    }
+    if (task.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Cannot evaluate tasks belonging to an archived project',
+      );
     }
 
     if (task.status !== 'COMPLETED') {
@@ -356,6 +362,7 @@ export class TaskEvaluationService {
         project: {
           select: {
             id: true,
+            status: true,
             teamId: true,
             teamSnapshot: { select: { teamId: true } },
           },
@@ -370,6 +377,11 @@ export class TaskEvaluationService {
 
     if (!task) {
       throw new NotFoundException(`Task #${taskId} not found`);
+    }
+    if (task.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Cannot score tasks belonging to an archived project',
+      );
     }
 
     if (task.status !== 'COMPLETED') {
@@ -627,9 +639,16 @@ export class TaskEvaluationService {
       where: { id: BigInt(taskId) },
       include: {
         assignedTo: { select: { id: true, role: { select: { name: true } } } },
+        project: { select: { status: true } },
         satisfactionSummary: { include: { evaluatorScores: true } },
       },
     });
+
+    if (task?.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Cannot deduct points on tasks belonging to an archived project',
+      );
+    }
 
     if (!task || !task.satisfactionSummary || task.satisfactionSummary.status === 'INVALIDATED') {
       throw new BadRequestException(
@@ -975,12 +994,19 @@ export class TaskEvaluationService {
     const tasks = await this.prisma.task.findMany({
       where: {
         status: 'COMPLETED',
-        OR: [
-          { satisfactionSummary: { status: { not: 'INVALIDATED' } } },
+        AND: [
           {
-            assignedTo: {
-              role: { name: { in: ['CTO', 'CFO', 'CHRO', 'CPO'] } },
-            },
+            OR: [{ projectId: null }, { project: { status: 'ACTIVE' } }],
+          },
+          {
+            OR: [
+              { satisfactionSummary: { status: { not: 'INVALIDATED' } } },
+              {
+                assignedTo: {
+                  role: { name: { in: ['CTO', 'CFO', 'CHRO', 'CPO'] } },
+                },
+              },
+            ],
           },
         ],
         ...(query?.projectId ? { projectId: BigInt(query.projectId) } : {}),

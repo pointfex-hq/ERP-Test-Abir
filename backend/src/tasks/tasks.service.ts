@@ -775,6 +775,11 @@ export class TasksService {
     if (!existing) {
       throw new NotFoundException(`Task #${id} not found`);
     }
+    if (existing.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Tasks belonging to an archived project are read-only',
+      );
+    }
 
     const capabilities = this.taskAuth.computeCapabilities(existing, ctx);
     if (!capabilities.canEdit) {
@@ -881,6 +886,11 @@ export class TasksService {
     if (!existing) {
       throw new NotFoundException(`Task #${id} not found`);
     }
+    if (existing.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Tasks belonging to an archived project cannot be reassigned',
+      );
+    }
 
     if (
       existing.status === 'COMPLETED' ||
@@ -978,6 +988,11 @@ export class TasksService {
 
     if (!existing) {
       throw new NotFoundException(`Task #${id} not found`);
+    }
+    if (existing.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Tasks belonging to an archived project are read-only',
+      );
     }
 
     const currentStatus = existing.status as TaskStatus;
@@ -1086,6 +1101,11 @@ export class TasksService {
     if (!existing) {
       throw new NotFoundException(`Task #${id} not found`);
     }
+    if (existing.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Tasks belonging to an archived project cannot be reassigned',
+      );
+    }
 
     if (existing.status !== 'IN_PROGRESS') {
       throw new BadRequestException(
@@ -1154,6 +1174,11 @@ export class TasksService {
 
     if (!existing) {
       throw new NotFoundException(`Task #${id} not found`);
+    }
+    if (existing.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Tasks belonging to an archived project cannot be reassigned',
+      );
     }
 
     if (existing.status !== 'IN_REVIEW') {
@@ -1289,6 +1314,11 @@ export class TasksService {
     if (!existing) {
       throw new NotFoundException(`Task #${id} not found`);
     }
+    if (existing.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Tasks belonging to an archived project cannot be reopened',
+      );
+    }
     if (existing.status !== 'COMPLETED') {
       throw new BadRequestException(
         `Only COMPLETED tasks can be reopened (current status: ${existing.status})`,
@@ -1384,6 +1414,11 @@ export class TasksService {
 
     if (!existing) {
       throw new NotFoundException(`Task #${id} not found`);
+    }
+    if (existing.project?.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        'Tasks belonging to an archived project are read-only',
+      );
     }
 
     const capabilities = this.taskAuth.computeCapabilities(existing, ctx);

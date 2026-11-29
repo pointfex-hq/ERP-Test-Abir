@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { seedPointfexCompanyData } from './pointfex-company-seed';
+import { seedPointfexFinanceData } from './pointfex-finance-seed';
 
 const prisma = new PrismaClient();
 
@@ -429,6 +430,84 @@ const INITIAL_MODULES: ModuleSeed[] = [
       },
     ],
   },
+  {
+    name: 'Finance',
+    slug: 'finance',
+    description:
+      'Virtual BDT company fund, budgets, salaries, KPI bonuses/penalties, payroll, and wallets.',
+    permissions: [
+      {
+        name: 'View Personal Wallet',
+        slug: 'finance.view_wallet',
+        description: 'View personal virtual BDT wallet balance, earnings, and transaction history.',
+      },
+      {
+        name: 'View Company Fund',
+        slug: 'finance.view_company_fund',
+        description: 'View central company virtual fund balances and capital requests.',
+      },
+      {
+        name: 'Request Company Capital',
+        slug: 'finance.request_capital',
+        description: 'Submit initial or additional virtual capital requests to the CEO.',
+      },
+      {
+        name: 'Approve Company Capital',
+        slug: 'finance.approve_capital',
+        description: 'Approve or reject capital deposit requests and major financial policy changes.',
+      },
+      {
+        name: 'Manage Budgets',
+        slug: 'finance.manage_budgets',
+        description: 'Create, adjust, and reallocate team and project budgets across rounds.',
+      },
+      {
+        name: 'Request Additional Budget',
+        slug: 'finance.request_budget',
+        description: 'Submit additional project budget requests to the CFO for assigned teams.',
+      },
+      {
+        name: 'View Team Budget',
+        slug: 'finance.view_team_budget',
+        description: 'View own team/project budgets, expenses, and financial transaction history.',
+      },
+      {
+        name: 'Distribute Team Payments',
+        slug: 'finance.distribute_team_payments',
+        description: 'Distribute authorized developer payments from an approved team budget.',
+      },
+      {
+        name: 'Manage Salaries',
+        slug: 'finance.manage_salaries',
+        description: 'Configure weekly role base salaries and individual salary overrides.',
+      },
+      {
+        name: 'Manage Payroll',
+        slug: 'finance.manage_payroll',
+        description: 'Prepare, review, approve, and process weekly payroll payouts.',
+      },
+      {
+        name: 'Issue Manual Adjustments',
+        slug: 'finance.issue_adjustments',
+        description: 'Issue manual virtual bonuses or financial penalties with documented reasons.',
+      },
+      {
+        name: 'Approve Financial Adjustments',
+        slug: 'finance.approve_adjustments',
+        description: 'Approve or reject pending manual adjustments and C-level salary changes.',
+      },
+      {
+        name: 'Manage Finance Settings',
+        slug: 'finance.manage_settings',
+        description: 'Configure KPI bonus/penalty rules, caps, payment frequency, and approvals.',
+      },
+      {
+        name: 'View Financial Reports',
+        slug: 'finance.view_reports',
+        description: 'View company, team, project, and employee financial reports and transaction ledger.',
+      },
+    ],
+  },
 ];
 
 async function main() {
@@ -607,6 +686,14 @@ async function main() {
     'performance.view_team',
     'performance.submit_task_evaluation',
     'performance.view_history',
+    'finance.view_wallet',
+  ];
+  const pmFinanceSlugs = [
+    'finance.view_wallet',
+    'finance.view_team_budget',
+    'finance.request_budget',
+    'finance.distribute_team_payments',
+    'finance.manage_payroll',
   ];
   const executiveCommonSlugs = Array.from(
     new Set([
@@ -616,11 +703,26 @@ async function main() {
       'performance.view_all',
       'performance.approve_task_evaluation',
       'performance.view_analytics',
+      'finance.view_wallet',
+    ]),
+  );
+  const cfoSlugs = Array.from(
+    new Set([
+      ...executiveCommonSlugs,
+      ...pmFinanceSlugs,
+      'finance.view_company_fund',
+      'finance.request_capital',
+      'finance.manage_budgets',
+      'finance.manage_salaries',
+      'finance.issue_adjustments',
+      'finance.approve_adjustments',
+      'finance.manage_settings',
+      'finance.view_reports',
     ]),
   );
   const roleDefaults: Array<{ roleName: string; slugs: string[] }> = [
     { roleName: 'CTO', slugs: executiveCommonSlugs },
-    { roleName: 'CFO', slugs: executiveCommonSlugs },
+    { roleName: 'CFO', slugs: cfoSlugs },
     {
       roleName: 'CHRO',
       slugs: Array.from(
@@ -633,7 +735,10 @@ async function main() {
       ),
     },
     { roleName: 'CPO', slugs: executiveCommonSlugs },
-    { roleName: 'Project Manager', slugs: pmCapabilitySlugs },
+    {
+      roleName: 'Project Manager',
+      slugs: Array.from(new Set([...pmCapabilitySlugs, ...pmFinanceSlugs])),
+    },
     {
       roleName: 'Assistant Project Manager',
       slugs: [
@@ -654,6 +759,10 @@ async function main() {
         'performance.view_team',
         'performance.submit_task_evaluation',
         'performance.view_history',
+        'finance.view_wallet',
+        'finance.view_team_budget',
+        'finance.request_budget',
+        'finance.manage_payroll',
       ],
     },
     {
@@ -670,9 +779,23 @@ async function main() {
         'tasks.manage_attachments',
         'performance.view_own',
         'performance.view_history',
+        'finance.view_wallet',
       ],
     },
   ];
+
+  // Ensure CTO, CHRO, CPO, Developer strictly hold only finance.view_wallet unless explicitly granted via RBAC UI
+  await prisma.rolePermission.deleteMany({
+    where: {
+      role: { name: { in: ['CTO', 'CHRO', 'CPO', 'Developer'] } },
+      permission: {
+        slug: {
+          startsWith: 'finance.',
+          not: 'finance.view_wallet',
+        },
+      },
+    },
+  });
 
   for (const def of roleDefaults) {
     const role = await prisma.role.findUnique({ where: { name: def.roleName } });
@@ -692,6 +815,49 @@ async function main() {
 
   // 6. Seed actual Pointfex company users, teams, projects, tasks & performance metrics
   await seedPointfexCompanyData(prisma, ceoEmail);
+
+  // 7. Ensure singleton Finance setup, role baseline compensation, and employee wallets exist
+  const existingFund = await prisma.companyFund.findFirst();
+  if (!existingFund) {
+    await prisma.companyFund.create({ data: {} });
+  }
+  const existingFinSettings = await prisma.financeSettings.findFirst();
+  if (!existingFinSettings) {
+    await prisma.financeSettings.create({ data: {} });
+  }
+  const roleSalaries: Record<string, number> = {
+    CEO: 6000,
+    CTO: 5000,
+    CFO: 5000,
+    CHRO: 5000,
+    CPO: 5000,
+    'Project Manager': 3500,
+    'Assistant Project Manager': 3000,
+    Developer: 2500,
+  };
+  for (const [roleName, salary] of Object.entries(roleSalaries)) {
+    const r = await prisma.role.findUnique({ where: { name: roleName } });
+    if (!r) continue;
+    const existingRule = await prisma.roleCompensationRule.findUnique({
+      where: { roleId: r.id },
+    });
+    if (!existingRule) {
+      await prisma.roleCompensationRule.create({
+        data: { roleId: r.id, weeklyBaseSalary: salary },
+      });
+    }
+  }
+  const allUsers = await prisma.user.findMany({ select: { id: true } });
+  for (const u of allUsers) {
+    await prisma.employeeWallet.upsert({
+      where: { userId: u.id },
+      update: {},
+      create: { userId: u.id },
+    });
+  }
+
+  // 8. Seed initial realistic Finance test records (capital request, project budgets, payrolls)
+  await seedPointfexFinanceData(prisma, ceoEmail);
 }
 
 main()

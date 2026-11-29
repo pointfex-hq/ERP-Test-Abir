@@ -71,6 +71,21 @@ export const PERMISSIONS = {
     'performance.manage_disciplinary_actions',
   PERFORMANCE_VIEW_HISTORY: 'performance.view_history',
   PERFORMANCE_VIEW_ANALYTICS: 'performance.view_analytics',
+
+  FINANCE_VIEW_WALLET: 'finance.view_wallet',
+  FINANCE_VIEW_COMPANY_FUND: 'finance.view_company_fund',
+  FINANCE_REQUEST_CAPITAL: 'finance.request_capital',
+  FINANCE_APPROVE_CAPITAL: 'finance.approve_capital',
+  FINANCE_MANAGE_BUDGETS: 'finance.manage_budgets',
+  FINANCE_REQUEST_BUDGET: 'finance.request_budget',
+  FINANCE_VIEW_TEAM_BUDGET: 'finance.view_team_budget',
+  FINANCE_DISTRIBUTE_TEAM_PAYMENTS: 'finance.distribute_team_payments',
+  FINANCE_MANAGE_SALARIES: 'finance.manage_salaries',
+  FINANCE_MANAGE_PAYROLL: 'finance.manage_payroll',
+  FINANCE_ISSUE_ADJUSTMENTS: 'finance.issue_adjustments',
+  FINANCE_APPROVE_ADJUSTMENTS: 'finance.approve_adjustments',
+  FINANCE_MANAGE_SETTINGS: 'finance.manage_settings',
+  FINANCE_VIEW_REPORTS: 'finance.view_reports',
 } as const;
 
 export type Permission = string;
@@ -1054,5 +1069,479 @@ export interface KpiHistoryItem {
   > | null;
   reason: string | null;
   authorizedBy: { id: number; fullName: string; roleName: string } | null;
+  createdAt: string;
+}
+
+// ==================== Notifications & Finance Types ====================
+
+export interface NotificationItem {
+  id: number;
+  type: string;
+  title: string;
+  message: string;
+  link: string | null;
+  metadata: Record<string, unknown> | null;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationsListResponse {
+  unreadCount: number;
+  items: NotificationItem[];
+}
+
+export interface WalletSummary {
+  currentBalance: number;
+  totalEarned: number;
+  totalPenalty: number;
+  totalBonus: number;
+  spending: number;
+}
+
+export interface WalletTransactionItem {
+  id: number;
+  txReference: string;
+  txType: string;
+  direction: 'CREDIT' | 'DEBIT';
+  amount: number;
+  status: string;
+  description: string;
+  teamName: string | null;
+  projectName: string | null;
+  periodLabel: string | null;
+  createdAt: string;
+}
+
+export interface EmployeeSalaryDetails {
+  roleName: string;
+  weeklyBaseSalary: number;
+  isOverride: boolean;
+  kpiBonusThreshold: number;
+  kpiBonusRatePerPoint: number;
+  maxBonusPercent: number | null;
+  maxBonusAmount: number | null;
+  kpiPenaltyThreshold: number;
+  kpiPenaltyRatePerPoint: number;
+  maxPenaltyPercent: number | null;
+  maxPenaltyAmount: number | null;
+  paymentFrequency: string;
+}
+
+export interface PersonalWalletResponse {
+  summary: WalletSummary;
+  salaryDetails?: EmployeeSalaryDetails;
+  transactions: WalletTransactionItem[];
+}
+
+export interface CompanyFundOverview {
+  totalCapitalReceived: number;
+  currentAvailableBalance: number;
+  allocatedBalance: number;
+  totalReleasedPaid: number;
+  remainingCompanyReserve: number;
+  totalAllocatedToProjects: number;
+  pendingCapitalRequestsCount: number;
+  pendingBudgetRequestsCount: number;
+  updatedAt: string;
+}
+
+export interface CapitalRequestItem {
+  id: number;
+  requestType: string;
+  amount: number;
+  reason: string;
+  description: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  requestedBy: {
+    id: number;
+    fullName: string;
+    email: string;
+    profilePicture: string | null;
+    roleName: string;
+  };
+  reviewedBy: {
+    id: number;
+    fullName: string;
+    roleName: string;
+  } | null;
+}
+
+export interface CapitalRequestsListResponse {
+  currentFundBalance: number;
+  requests: CapitalRequestItem[];
+}
+
+export interface ProjectBudgetMetrics {
+  authorizedBudget: number;
+  allocatedToDevelopers: number;
+  releasedPaid: number;
+  remainingReserve: number;
+  remainingBudget?: number;
+  unpaidCommitments: number;
+  availableToRelease: number;
+}
+
+export interface CfoProjectBudgetRow extends ProjectBudgetMetrics {
+  teamId: number;
+  teamName: string;
+  projectId: number | null;
+  projectName: string;
+  pm: {
+    id: number;
+    fullName: string;
+    email: string;
+    profilePicture: string | null;
+    roleName: string;
+  };
+  budgetAllocationId: number | null;
+  roundLabel: string | null;
+  recentHistory: Array<{
+    id: number;
+    actionType: string;
+    amountDelta: number;
+    previousAllocated: number;
+    newAllocated: number;
+    reason: string;
+    actorName: string;
+    createdAt: string;
+  }>;
+}
+
+export interface ProjectBudgetRequestItem {
+  id: number;
+  teamId: number;
+  teamName: string;
+  projectId: number | null;
+  projectName: string | null;
+  amount: number;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  requestedBy: {
+    id: number;
+    fullName: string;
+    roleName: string;
+  };
+  reviewedBy: {
+    id: number;
+    fullName: string;
+  } | null;
+}
+
+export interface AllProjectBudgetsResponse {
+  remainingCompanyReserve: number;
+  projects: CfoProjectBudgetRow[];
+  budgetRequests: ProjectBudgetRequestItem[];
+}
+
+export interface PmManagedTeamOption {
+  id: number;
+  name: string;
+  project: { id: number; name: string } | null;
+}
+
+export interface TeamBudgetWorkspaceResponse {
+  team: {
+    id: number;
+    name: string;
+    pmId: number;
+    pmName: string;
+  };
+  project: { id: number; name: string } | null;
+  budgetAllocationId: number | null;
+  roundLabel: string | null;
+  summary: ProjectBudgetMetrics;
+  members: Array<{
+    userId: number;
+    fullName: string;
+    email: string;
+    profilePicture: string | null;
+    roleName: string;
+    isPm: boolean;
+    currentSalaryAllowance: number;
+    isSalaryOverride: boolean;
+    allocatedCommitted: number;
+    totalPaid: number;
+    remainingCommitted: number;
+  }>;
+  ledger: Array<{
+    id: number;
+    txReference: string;
+    txType: string;
+    direction: string | null;
+    amount: number;
+    status: string;
+    description: string;
+    employeeName: string | null;
+    employeeId: number | null;
+    sourceAccount: string;
+    destinationAccount: string;
+    initiatedByName: string;
+    approvedByName: string | null;
+    createdAt: string;
+  }>;
+  adjustmentHistory: Array<{
+    id: number;
+    actionType: string;
+    amountDelta: number;
+    previousAllocated: number;
+    newAllocated: number;
+    reason: string;
+    actorName: string;
+    createdAt: string;
+  }>;
+  budgetRequests: Array<{
+    id: number;
+    amount: number;
+    reason: string;
+    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    reviewNote: string | null;
+    requestedByName: string;
+    reviewedByName: string | null;
+    reviewedAt: string | null;
+    createdAt: string;
+  }>;
+}
+
+export interface TeamMemberPaymentHistoryResponse {
+  teamName: string;
+  member: {
+    id: number;
+    fullName: string;
+    email: string;
+    profilePicture: string | null;
+    roleName: string;
+  } | null;
+  payrollPayments: Array<{
+    id: number;
+    periodLabel: string;
+    baseSalary: number;
+    kpiBonus: number;
+    kpiPenalty: number;
+    manualBonus: number;
+    manualPenalty: number;
+    netEarnings: number;
+    paidAt: string | null;
+  }>;
+  transactions: WalletTransactionItem[];
+}
+
+export interface TeamSalaryMemberPreview {
+  userId: number;
+  fullName: string;
+  email: string;
+  profilePicture: string | null;
+  isPm: boolean;
+  roleName: string;
+  defaultRoleSalary: number;
+  baseSalary: number;
+  isOverride: boolean;
+  kpiScore: number | null;
+  squadKpiScore: number | null;
+  kpiStatus: KpiStatus;
+  kpiBonusAmount: number;
+  kpiPenaltyAmount: number;
+  manualBonusAmount: number;
+  manualPenaltyAmount: number;
+  netEarnings: number;
+}
+
+export interface PayrollRunDetail {
+  id: number;
+  status: string;
+  roundLabel: string | null;
+  totalBaseSalary: number;
+  totalKpiBonus: number;
+  totalManualBonus: number;
+  totalKpiPenalty: number;
+  totalManualPenalty: number;
+  totalNetPayout: number;
+  preparedByName: string | null;
+  approvedByName: string | null;
+  processedAt: string | null;
+  items: Array<{
+    id: number;
+    userId: number;
+    fullName: string;
+    email: string;
+    profilePicture: string | null;
+    roleName: string;
+    baseSalary: number;
+    kpiScore: number | null;
+    squadKpiScore: number | null;
+    kpiStatus: string;
+    kpiBonusAmount: number;
+    kpiPenaltyAmount: number;
+    manualBonusAmount: number;
+    manualPenaltyAmount: number;
+    netEarnings: number;
+    status: string;
+    paidAt: string | null;
+  }>;
+}
+
+export interface TeamSalaryWorkspaceResponse {
+  team: { id: number; name: string; pmId: number; pmName: string };
+  project: { id: number; name: string } | null;
+  period: EvaluationPeriodRef;
+  periods: EvaluationPeriodRef[];
+  budgetSummary: ProjectBudgetMetrics;
+  financeRules: FinanceGlobalSettings;
+  previewMembers: TeamSalaryMemberPreview[];
+  previewTotalPayout: number;
+  payrollRun: PayrollRunDetail | null;
+  previousPayrolls: Array<{
+    id: number;
+    periodLabel: string;
+    employeeCount: number;
+    totalBaseSalary: number;
+    totalKpiBonus: number;
+    totalKpiPenalty: number;
+    totalNetPayout: number;
+    approvedByName: string | null;
+    processedAt: string | null;
+  }>;
+  manualAdjustments?: Array<{
+    id: number;
+    userId: number;
+    employeeName: string;
+    adjustmentType: 'BONUS' | 'PENALTY';
+    category: string;
+    amount: number;
+    reason: string;
+    status: string;
+    applyTiming: string;
+    issuedByName: string;
+    approvedByName: string | null;
+    reviewNote: string | null;
+    createdAt: string;
+  }>;
+}
+
+export interface PendingPayrollPopupItem {
+  teamId: number;
+  teamName: string;
+  projectName: string | null;
+  periodId: number;
+  periodLabel: string;
+  payrollRunId: number | null;
+  status: string;
+  employeeCount: number;
+  estimatedTotalPayout: number;
+}
+
+export interface FinanceGlobalSettings {
+  id: number;
+  defaultWeeklyBaseSalary: number;
+  kpiBonusThreshold: number;
+  kpiBonusRatePerPoint: number;
+  maxBonusPercent: number | null;
+  maxBonusAmount: number | null;
+  kpiPenaltyThreshold: number;
+  kpiPenaltyRatePerPoint: number;
+  maxPenaltyPercent: number | null;
+  maxPenaltyAmount: number | null;
+  paymentFrequency: string;
+  requireCeoApprovalForMajorChanges: boolean;
+  requireCeoApprovalForCLevelSalaries: boolean;
+  requireApprovalForManualAdjustments: boolean;
+  requireApprovalForKpiPenalties: boolean;
+  updatedAt: string;
+}
+
+export interface RoleCompensationRuleItem {
+  roleId: number;
+  roleName: string;
+  weeklyBaseSalary: number;
+  kpiBonusThreshold: number | null;
+  kpiBonusRatePerPoint: number | null;
+  maxBonusPercent: number | null;
+  maxBonusAmount: number | null;
+  kpiPenaltyThreshold: number | null;
+  kpiPenaltyRatePerPoint: number | null;
+  maxPenaltyPercent: number | null;
+  maxPenaltyAmount: number | null;
+  hasCustomRule: boolean;
+}
+
+export interface SalaryOverrideItem {
+  id: number;
+  userId: number;
+  user: {
+    id: number;
+    fullName: string;
+    email: string;
+    profilePicture: string | null;
+    roleName: string;
+  };
+  weeklyBaseSalary: number;
+  reason: string | null;
+  status: string;
+  updatedBy: { id: number; fullName: string } | null;
+  updatedAt: string;
+}
+
+export interface FinanceSettingsResponse {
+  settings: FinanceGlobalSettings;
+  roleRules: RoleCompensationRuleItem[];
+  salaryOverrides: SalaryOverrideItem[];
+}
+
+export interface AuditTransactionItem {
+  id: number;
+  txReference: string;
+  txType: string;
+  direction: string | null;
+  amount: number;
+  sourceAccount: string;
+  destinationAccount: string;
+  team: { id: number; name: string } | null;
+  project: { id: number; name: string } | null;
+  employee: { id: number; fullName: string } | null;
+  periodLabel: string | null;
+  description: string;
+  initiatedBy: { id: number; fullName: string } | null;
+  approvedBy: { id: number; fullName: string } | null;
+  status: string;
+  createdAt: string;
+}
+
+export interface AuditFilterOptionsResponse {
+  teams: Array<{
+    id: number;
+    name: string;
+    projectName?: string | null;
+    members: Array<{ id: number; fullName: string; roleName: string }>;
+  }>;
+  projects: Array<{ id: number; name: string; teamId: number | null }>;
+  employees: Array<{ id: number; fullName: string; roleName: string }>;
+  periods: Array<{ id: number; label: string; periodKey: string }>;
+}
+
+export interface ManualAdjustmentItem {
+  id: number;
+  userId: number;
+  employeeName: string;
+  employeeRole: string;
+  teamId?: number | null;
+  teamName?: string | null;
+  projectName?: string | null;
+  adjustmentType: 'BONUS' | 'PENALTY';
+  category: string;
+  amount: number;
+  reason: string;
+  status: 'PROVISIONAL' | 'PENDING' | 'APPROVED' | 'REJECTED';
+  applyTiming: string;
+  periodLabel: string | null;
+  issuedByName: string;
+  issuedByRole?: string;
+  approvedByName: string | null;
+  reviewNote?: string | null;
   createdAt: string;
 }

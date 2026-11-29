@@ -11,6 +11,21 @@ import {
   EvaluationPeriodRef,
   ExecutiveTaskQueueItem,
   ExecutiveWeeklyResponse,
+  FinanceSettingsResponse,
+  AllProjectBudgetsResponse,
+  AuditFilterOptionsResponse,
+  AuditTransactionItem,
+  CapitalRequestsListResponse,
+  CompanyFundOverview,
+  ManualAdjustmentItem,
+  NotificationsListResponse,
+  PaginationMeta,
+  PendingPayrollPopupItem,
+  PersonalWalletResponse,
+  PmManagedTeamOption,
+  TeamBudgetWorkspaceResponse,
+  TeamMemberPaymentHistoryResponse,
+  TeamSalaryWorkspaceResponse,
   IndividualGrantItem,
   KpiHistoryItem,
   LoginResponse,
@@ -1104,6 +1119,365 @@ export const performanceApi = {
     const { data } = await apiClient.post(
       '/performance/executive-evaluations',
       payload,
+    );
+    return data;
+  },
+};
+
+export const notificationsApi = {
+  async list(limit = 30): Promise<NotificationsListResponse> {
+    const { data } = await apiClient.get<NotificationsListResponse>(
+      '/notifications',
+      { params: { limit } },
+    );
+    return data;
+  },
+  async markRead(id: number): Promise<void> {
+    await apiClient.patch(`/notifications/${id}/read`);
+  },
+  async markAllRead(): Promise<void> {
+    await apiClient.patch('/notifications/read-all');
+  },
+};
+
+export const financeApi = {
+  async listPeriods(): Promise<EvaluationPeriodRef[]> {
+    const { data } =
+      await apiClient.get<EvaluationPeriodRef[]>('/finance/periods');
+    return data;
+  },
+
+  async getMyWallet(params?: {
+    txType?: string;
+    evaluationPeriodId?: number;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<PersonalWalletResponse> {
+    const { data } = await apiClient.get<PersonalWalletResponse>(
+      '/finance/my-wallet',
+      { params },
+    );
+    return data;
+  },
+
+  async getCompanyFund(): Promise<CompanyFundOverview> {
+    const { data } = await apiClient.get<CompanyFundOverview>(
+      '/finance/company-fund',
+    );
+    return data;
+  },
+
+  async listCapitalRequests(): Promise<CapitalRequestsListResponse> {
+    const { data } = await apiClient.get<CapitalRequestsListResponse>(
+      '/finance/capital-requests',
+    );
+    return data;
+  },
+
+  async createCapitalRequest(payload: {
+    amount: number;
+    reason: string;
+    description?: string;
+    requestType?: 'INITIAL' | 'ADDITIONAL';
+  }) {
+    const { data } = await apiClient.post('/finance/capital-requests', payload);
+    return data;
+  },
+
+  async approveCapitalRequest(id: number, note?: string) {
+    const { data } = await apiClient.post(
+      `/finance/capital-requests/${id}/approve`,
+      { note },
+    );
+    return data;
+  },
+
+  async rejectCapitalRequest(id: number, note: string) {
+    const { data } = await apiClient.post(
+      `/finance/capital-requests/${id}/reject`,
+      { note },
+    );
+    return data;
+  },
+
+  async listProjectBudgets(): Promise<AllProjectBudgetsResponse> {
+    const { data } = await apiClient.get<AllProjectBudgetsResponse>(
+      '/finance/project-budgets',
+    );
+    return data;
+  },
+
+  async allocateProjectBudget(payload: {
+    projectId: number;
+    amount: number;
+    reason: string;
+    roundLabel?: string;
+    evaluationPeriodId?: number;
+  }) {
+    const { data } = await apiClient.post(
+      '/finance/project-budgets/allocate',
+      payload,
+    );
+    return data;
+  },
+
+  async approveBudgetRequest(id: number, note?: string) {
+    const { data } = await apiClient.post(
+      `/finance/budget-requests/${id}/approve`,
+      { note },
+    );
+    return data;
+  },
+
+  async rejectBudgetRequest(id: number, note: string) {
+    const { data } = await apiClient.post(
+      `/finance/budget-requests/${id}/reject`,
+      { note },
+    );
+    return data;
+  },
+
+  async listPmManagedTeams(): Promise<PmManagedTeamOption[]> {
+    const { data } = await apiClient.get<PmManagedTeamOption[]>(
+      '/finance/pm/teams',
+    );
+    return data;
+  },
+
+  async getTeamBudgetWorkspace(
+    teamId: number,
+  ): Promise<TeamBudgetWorkspaceResponse> {
+    const { data } = await apiClient.get<TeamBudgetWorkspaceResponse>(
+      `/finance/pm/teams/${teamId}/budget`,
+    );
+    return data;
+  },
+
+  async getTeamMemberPaymentHistory(
+    teamId: number,
+    userId: number,
+  ): Promise<TeamMemberPaymentHistoryResponse> {
+    const { data } = await apiClient.get<TeamMemberPaymentHistoryResponse>(
+      `/finance/pm/teams/${teamId}/members/${userId}/history`,
+    );
+    return data;
+  },
+
+  async setDeveloperCommitment(
+    teamId: number,
+    payload: { userId: number; committedAmount: number; note?: string },
+  ): Promise<TeamBudgetWorkspaceResponse> {
+    const { data } = await apiClient.post<TeamBudgetWorkspaceResponse>(
+      `/finance/pm/teams/${teamId}/commitments`,
+      payload,
+    );
+    return data;
+  },
+
+  async requestAdditionalBudget(payload: {
+    teamId: number;
+    projectId?: number;
+    amount: number;
+    reason: string;
+  }) {
+    const { data } = await apiClient.post(
+      '/finance/pm/budget-requests',
+      payload,
+    );
+    return data;
+  },
+
+  async getPendingPayrollPopups(): Promise<PendingPayrollPopupItem[]> {
+    const { data } = await apiClient.get<PendingPayrollPopupItem[]>(
+      '/finance/pm/payroll/pending-popups',
+    );
+    return data;
+  },
+
+  async getTeamSalaryWorkspace(
+    teamId: number,
+    evaluationPeriodId?: number,
+  ): Promise<TeamSalaryWorkspaceResponse> {
+    const { data } = await apiClient.get<TeamSalaryWorkspaceResponse>(
+      `/finance/pm/teams/${teamId}/salary`,
+      { params: evaluationPeriodId ? { evaluationPeriodId } : {} },
+    );
+    return data;
+  },
+
+  async prepareTeamPayroll(payload: {
+    teamId: number;
+    evaluationPeriodId: number;
+  }): Promise<TeamSalaryWorkspaceResponse> {
+    const { data } = await apiClient.post<TeamSalaryWorkspaceResponse>(
+      '/finance/pm/payroll/prepare',
+      payload,
+    );
+    return data;
+  },
+
+  async approveTeamPayroll(payrollRunId: number) {
+    const { data } = await apiClient.post<{
+      message: string;
+      totalNetPayout: number;
+      employeeCount: number;
+      remainingProjectBudget: number;
+    }>(`/finance/pm/payroll/${payrollRunId}/approve`);
+    return data;
+  },
+
+  async issuePmManualAdjustment(
+    teamId: number,
+    payload: {
+      userId: number;
+      adjustmentType: 'BONUS' | 'PENALTY';
+      amount: number;
+      reason: string;
+      category?: string;
+    },
+  ) {
+    const { data } = await apiClient.post<{
+      id: number;
+      status: string;
+      message: string;
+    }>(`/finance/pm/teams/${teamId}/adjustments`, payload);
+    return data;
+  },
+
+  async getAuditHistory(params?: {
+    teamId?: number;
+    projectId?: number;
+    employeeId?: number;
+    txType?: string;
+    evaluationPeriodId?: number;
+    fromDate?: string;
+    toDate?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    data: AuditTransactionItem[];
+    meta: PaginationMeta;
+  }> {
+    const { data } = await apiClient.get('/finance/audit-history', { params });
+    return data;
+  },
+
+  async getAuditFilterOptions(): Promise<AuditFilterOptionsResponse> {
+    const { data } = await apiClient.get<AuditFilterOptionsResponse>(
+      '/finance/audit-history/filters',
+    );
+    return data;
+  },
+
+  async listManualAdjustments(params?: {
+    evaluationPeriodId?: number;
+    status?: string;
+    teamId?: number;
+  }): Promise<ManualAdjustmentItem[]> {
+    const { data } = await apiClient.get<ManualAdjustmentItem[]>(
+      '/finance/adjustments',
+      { params: params ?? {} },
+    );
+    return data;
+  },
+
+  async createManualAdjustment(payload: {
+    userId: number;
+    teamId?: number;
+    evaluationPeriodId?: number;
+    adjustmentType: 'BONUS' | 'PENALTY';
+    applyTiming?: 'IMMEDIATE' | 'NEXT_PAYROLL';
+    category?: string;
+    amount: number;
+    reason: string;
+  }) {
+    const { data } = await apiClient.post('/finance/adjustments', payload);
+    return data;
+  },
+
+  async approveManualAdjustment(id: number, note?: string) {
+    const { data } = await apiClient.post(
+      `/finance/adjustments/${id}/approve`,
+      { note },
+    );
+    return data;
+  },
+
+  async modifyManualAdjustment(
+    id: number,
+    payload: { amount: number; note?: string },
+  ) {
+    const { data } = await apiClient.patch<{ message: string }>(
+      `/finance/adjustments/${id}/modify`,
+      payload,
+    );
+    return data;
+  },
+
+  async rejectManualAdjustment(id: number, note: string) {
+    const { data } = await apiClient.post(
+      `/finance/adjustments/${id}/reject`,
+      { note },
+    );
+    return data;
+  },
+
+  async getSettings(): Promise<FinanceSettingsResponse> {
+    const { data } =
+      await apiClient.get<FinanceSettingsResponse>('/finance/settings');
+    return data;
+  },
+
+  async updateSettings(payload: {
+    defaultWeeklyBaseSalary: number;
+    kpiBonusThreshold: number;
+    kpiBonusRatePerPoint: number;
+    maxBonusPercent?: number | null;
+    maxBonusAmount?: number | null;
+    kpiPenaltyThreshold: number;
+    kpiPenaltyRatePerPoint: number;
+    maxPenaltyPercent?: number | null;
+    maxPenaltyAmount?: number | null;
+    paymentFrequency?: string;
+    requireCeoApprovalForMajorChanges?: boolean;
+    requireCeoApprovalForCLevelSalaries?: boolean;
+    requireApprovalForManualAdjustments?: boolean;
+    requireApprovalForKpiPenalties?: boolean;
+    roleRules?: Array<{
+      roleId: number;
+      weeklyBaseSalary: number;
+      kpiBonusThreshold?: number | null;
+      kpiBonusRatePerPoint?: number | null;
+      maxBonusPercent?: number | null;
+      maxBonusAmount?: number | null;
+      kpiPenaltyThreshold?: number | null;
+      kpiPenaltyRatePerPoint?: number | null;
+      maxPenaltyPercent?: number | null;
+      maxPenaltyAmount?: number | null;
+    }>;
+  }): Promise<FinanceSettingsResponse> {
+    const { data } = await apiClient.put<FinanceSettingsResponse>(
+      '/finance/settings',
+      payload,
+    );
+    return data;
+  },
+
+  async upsertSalaryOverride(payload: {
+    userId: number;
+    weeklyBaseSalary: number;
+    reason?: string;
+  }): Promise<FinanceSettingsResponse> {
+    const { data } = await apiClient.put<FinanceSettingsResponse>(
+      '/finance/salary-overrides',
+      payload,
+    );
+    return data;
+  },
+
+  async removeSalaryOverride(userId: number): Promise<FinanceSettingsResponse> {
+    const { data } = await apiClient.delete<FinanceSettingsResponse>(
+      `/finance/salary-overrides/${userId}`,
     );
     return data;
   },

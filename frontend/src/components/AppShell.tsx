@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  Bell,
   Briefcase,
   CheckSquare,
   ChevronDown,
@@ -24,10 +25,15 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { financeApi, notificationsApi } from '../api/client';
 import { Avatar } from './Avatar';
 import { ThemeToggle } from './ThemeToggle';
-import { PERMISSIONS } from '../types';
-import { hasAnyPermission } from '../utils/permissions';
+import {
+  NotificationItem,
+  PERMISSIONS,
+  PendingPayrollPopupItem,
+} from '../types';
+import { hasAnyPermission, hasPermission } from '../utils/permissions';
 
 interface NavItem {
   label: string;
@@ -104,7 +110,16 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Finance',
     to: '/finance',
     icon: Wallet,
-    isUncompleted: true,
+    requiredAnyPermissions: [
+      PERMISSIONS.FINANCE_VIEW_WALLET,
+      PERMISSIONS.FINANCE_VIEW_TEAM_BUDGET,
+      PERMISSIONS.FINANCE_MANAGE_PAYROLL,
+      PERMISSIONS.FINANCE_VIEW_COMPANY_FUND,
+      PERMISSIONS.FINANCE_MANAGE_BUDGETS,
+      PERMISSIONS.FINANCE_APPROVE_CAPITAL,
+      PERMISSIONS.FINANCE_MANAGE_SETTINGS,
+      PERMISSIONS.FINANCE_VIEW_REPORTS,
+    ],
   },
   {
     label: 'Reports',
@@ -158,7 +173,15 @@ export const AppShell: React.FC = () => {
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [sidebarMinimized, setSidebarMinimized] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [payrollPopups, setPayrollPopups] = useState<PendingPayrollPopupItem[]>(
+    [],
+  );
+  const [payrollPopupOpen, setPayrollPopupOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
 
   const pageTitle = location.pathname.startsWith('/teams/')
     ? 'Team Details'
@@ -182,10 +205,53 @@ export const AppShell: React.FC = () => {
       ) {
         setDropdownOpen(false);
       }
+      if (
+        notifRef.current &&
+        !notifRef.current.contains(event.target as Node)
+      ) {
+        setNotifOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const loadNotifications = () => {
+      notificationsApi
+        .list(25)
+        .then((res) => {
+          if (!active) return;
+          setNotifications(res.items);
+          setUnreadCount(res.unreadCount);
+        })
+        .catch(() => {});
+    };
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 30000);
+
+    if (hasPermission(user, PERMISSIONS.FINANCE_MANAGE_PAYROLL)) {
+      financeApi
+        .getPendingPayrollPopups()
+        .then((items) => {
+          if (!active || items.length === 0) return;
+          const periodKey = items[0].periodId;
+          const dismissKey = `pointfex_payroll_popup_dismissed_${user.id}_${periodKey}`;
+          setPayrollPopups(items);
+          if (!sessionStorage.getItem(dismissKey)) {
+            setPayrollPopupOpen(true);
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [user]);
 
   const handleLogout = async () => {
     setDropdownOpen(false);
@@ -378,6 +444,107 @@ export const AppShell: React.FC = () => {
             <div className="flex items-center gap-3">
               <ThemeToggle />
 
+              {/* Notifications Bell */}
+              {user && (
+                <div className="relative" ref={notifRef}>
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen((prev) => !prev)}
+                    aria-label="Notifications"
+                    className="relative rounded-full border border-gray-200/90 bg-white p-2 text-gray-600 transition hover:bg-gray-50 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-300 dark:hover:bg-[#222733]"
+                  >
+                    <Bell className="h-4 w-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-[#111317]">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {notifOpen && (
+                    <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-[#242934] dark:bg-[#13161C]">
+                      <div className="flex items-center justify-between border-b border-gray-100 px-3.5 py-2.5 dark:border-[#242934]">
+                        <span className="text-xs font-semibold text-gray-900 dark:text-gray-100">
+                          Notifications ({unreadCount} unread)
+                        </span>
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              notificationsApi
+                                .markAllRead()
+                                .then(() => {
+                                  setUnreadCount(0);
+                                  setNotifications((prev) =>
+                                    prev.map((n) => ({ ...n, isRead: true })),
+                                  );
+                                })
+                                .catch(() => {});
+                            }}
+                            className="text-[11px] font-semibold text-amber-600 hover:underline dark:text-amber-400"
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-80 divide-y divide-gray-100 overflow-y-auto dark:divide-[#242934]">
+                        {notifications.length === 0 ? (
+                          <div className="px-4 py-8 text-center text-xs text-gray-500">
+                            No notifications yet.
+                          </div>
+                        ) : (
+                          notifications.map((n) => (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => {
+                                setNotifOpen(false);
+                                if (!n.isRead) {
+                                  notificationsApi
+                                    .markRead(n.id)
+                                    .then(() => {
+                                      setUnreadCount((c) => Math.max(0, c - 1));
+                                      setNotifications((prev) =>
+                                        prev.map((item) =>
+                                          item.id === n.id
+                                            ? { ...item, isRead: true }
+                                            : item,
+                                        ),
+                                      );
+                                    })
+                                    .catch(() => {});
+                                }
+                                if (n.link) {
+                                  navigate(n.link);
+                                }
+                              }}
+                              className={`block w-full px-3.5 py-2.5 text-left transition hover:bg-gray-50 dark:hover:bg-white/5 ${
+                                !n.isRead
+                                  ? 'bg-amber-50/40 dark:bg-amber-500/5'
+                                  : ''
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-xs font-semibold text-gray-900 dark:text-gray-100">
+                                  {n.title}
+                                </p>
+                                {!n.isRead && (
+                                  <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-[11px] text-gray-600 dark:text-gray-300">
+                                {n.message}
+                              </p>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* User Profile & Account Dropdown */}
               {user && (
                 <div className="relative" ref={dropdownRef}>
@@ -456,6 +623,92 @@ export const AppShell: React.FC = () => {
           </div>
         </main>
       </div>
+
+      {/* PM Weekly Payroll Approval Popup */}
+      {payrollPopupOpen && payrollPopups.length > 0 && user && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-[#242934] dark:bg-[#13161C]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                  Weekly Payroll Ready
+                </span>
+                <h2 className="mt-2 text-base font-bold text-gray-900 dark:text-gray-100">
+                  Team Payroll Action Required
+                </h2>
+                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  Review individual salary breakdowns and approve payroll for your team(s).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sessionStorage.setItem(
+                    `pointfex_payroll_popup_dismissed_${user.id}_${payrollPopups[0].periodId}`,
+                    '1',
+                  );
+                  setPayrollPopupOpen(false);
+                }}
+                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {payrollPopups.map((item) => (
+                <div
+                  key={item.teamId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50/70 p-3 text-xs dark:border-[#242934] dark:bg-[#0D0F14]"
+                >
+                  <div>
+                    <p className="font-semibold text-gray-900 dark:text-gray-100">
+                      {item.teamName}
+                      {item.projectName ? ` — ${item.projectName}` : ''}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-gray-500">
+                      {item.periodLabel} · {item.employeeCount} employee(s) · Est.{' '}
+                      <strong className="text-amber-600 dark:text-amber-400">
+                        ৳{item.estimatedTotalPayout.toLocaleString()}
+                      </strong>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sessionStorage.setItem(
+                        `pointfex_payroll_popup_dismissed_${user.id}_${item.periodId}`,
+                        '1',
+                      );
+                      setPayrollPopupOpen(false);
+                      navigate(`/finance?tab=salary&teamId=${item.teamId}`);
+                    }}
+                    className="rounded-lg bg-[#111317] px-3 py-1.5 text-xs font-semibold text-white hover:bg-black dark:bg-amber-500 dark:text-[#111317]"
+                  >
+                    Review Payroll
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  sessionStorage.setItem(
+                    `pointfex_payroll_popup_dismissed_${user.id}_${payrollPopups[0].periodId}`,
+                    '1',
+                  );
+                  setPayrollPopupOpen(false);
+                }}
+                className="rounded-xl border border-gray-200 px-3.5 py-1.5 text-xs font-semibold text-gray-600 dark:border-[#242934] dark:text-gray-300"
+              >
+                Remind Later
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

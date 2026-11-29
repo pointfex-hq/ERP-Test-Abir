@@ -67,6 +67,21 @@ export const PERMISSIONS = {
     'performance.manage_disciplinary_actions',
   PERFORMANCE_VIEW_HISTORY: 'performance.view_history',
   PERFORMANCE_VIEW_ANALYTICS: 'performance.view_analytics',
+
+  FINANCE_VIEW_WALLET: 'finance.view_wallet',
+  FINANCE_VIEW_COMPANY_FUND: 'finance.view_company_fund',
+  FINANCE_REQUEST_CAPITAL: 'finance.request_capital',
+  FINANCE_APPROVE_CAPITAL: 'finance.approve_capital',
+  FINANCE_MANAGE_BUDGETS: 'finance.manage_budgets',
+  FINANCE_REQUEST_BUDGET: 'finance.request_budget',
+  FINANCE_VIEW_TEAM_BUDGET: 'finance.view_team_budget',
+  FINANCE_DISTRIBUTE_TEAM_PAYMENTS: 'finance.distribute_team_payments',
+  FINANCE_MANAGE_SALARIES: 'finance.manage_salaries',
+  FINANCE_MANAGE_PAYROLL: 'finance.manage_payroll',
+  FINANCE_ISSUE_ADJUSTMENTS: 'finance.issue_adjustments',
+  FINANCE_APPROVE_ADJUSTMENTS: 'finance.approve_adjustments',
+  FINANCE_MANAGE_SETTINGS: 'finance.manage_settings',
+  FINANCE_VIEW_REPORTS: 'finance.view_reports',
 } as const;
 
 export type PermissionSlug = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
