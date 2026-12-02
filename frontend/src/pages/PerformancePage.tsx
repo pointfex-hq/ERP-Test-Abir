@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -109,7 +109,24 @@ export const PerformancePage: React.FC = () => {
     (hasPermission(user, PERMISSIONS.PERFORMANCE_MANAGE_DISCIPLINARY_ACTIONS) &&
       ['CEO', 'CHRO'].includes(user?.role?.name?.toUpperCase() ?? ''));
 
-  const [activeTab, setActiveTab] = useState<PerfTab>('my');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTabState] = useState<PerfTab>(() => {
+    const requested = searchParams.get('tab') as PerfTab | null;
+    if (
+      requested === 'my' ||
+      requested === 'leaderboard' ||
+      requested === 'weights' ||
+      requested === 'executive' ||
+      requested === 'team'
+    ) {
+      return requested;
+    }
+    return 'my';
+  });
+  const setActiveTab = (tab: PerfTab) => {
+    setActiveTabState(tab);
+    setSearchParams({ tab }, { replace: true });
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);

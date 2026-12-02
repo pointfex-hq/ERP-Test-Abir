@@ -22,11 +22,13 @@ import { ExecutiveEvaluationService } from './services/executive-evaluation.serv
     ExecutiveEvaluationService,
   ],
   exports: [
+    PerformanceService,
     EvaluationPeriodService,
     XpCalculationService,
     TaskWeightReviewService,
     TaskEvaluationService,
     WeeklyKpiService,
+    DisciplinaryService,
   ],
 })
 export class PerformanceModule {}

@@ -103,7 +103,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       setError(null);
       loginWithGoogleCode(oauthCode)
         .then(() => {
-          navigate('/people', { replace: true });
+          navigate('/overview', { replace: true });
         })
         .catch((err) => {
           setError(extractApiErrorMessage(err));
@@ -116,7 +116,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   }, [searchParams, setSearchParams, loginWithGoogleCode, navigate]);
 
   if (!isInitializing && isAuthenticated) {
-    return <Navigate to="/people" replace />;
+    return <Navigate to="/overview" replace />;
   }
 
   const handleSignInSubmit = async (e: React.FormEvent) => {
@@ -136,7 +136,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         ? { email: trimmed.toLowerCase(), password }
         : { studentId: trimmed, password };
       await login(payload);
-      navigate('/people', { replace: true });
+      navigate('/overview', { replace: true });
     } catch (err) {
       setError(extractApiErrorMessage(err));
     } finally {

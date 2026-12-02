@@ -245,43 +245,43 @@ export const FinancePage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* Top Bar (Matches PerformancePage layout) */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <h2 className="text-xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
-          Finance (BDT ৳)
-        </h2>
+      {/* Top Bar */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
+            Finance (BDT ৳)
+          </h2>
 
-        <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
           <button
             type="button"
             onClick={() => setRefreshTick((t) => t + 1)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-[#242934] dark:bg-[#13161C] dark:text-gray-200"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-[#242934] dark:bg-[#13161C] dark:text-gray-200 dark:hover:bg-[#1A1E26]"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-3.5 w-3.5 shrink-0" />
             <span>Refresh</span>
           </button>
+        </div>
 
-          <div className="inline-flex flex-wrap rounded-xl border border-gray-200/80 bg-white p-1 shadow-xs dark:border-[#242934] dark:bg-[#13161C]">
-            {availableTabs.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => handleTabChange(tab.key)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? 'bg-[#111317] text-white dark:bg-amber-500 dark:text-[#111317]'
-                      : 'text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-gray-200/80 bg-white p-1.5 shadow-xs dark:border-[#242934] dark:bg-[#13161C]">
+          {availableTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => handleTabChange(tab.key)}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-[#111317] text-white shadow-xs dark:bg-amber-500 dark:text-[#111317]'
+                    : 'text-gray-600 hover:bg-gray-100/70 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/[0.05] dark:hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

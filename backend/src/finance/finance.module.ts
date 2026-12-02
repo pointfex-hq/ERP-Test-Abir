@@ -21,6 +21,11 @@ import { WalletAuditService } from './services/wallet-audit.service';
     PayrollService,
     WalletAuditService,
   ],
-  exports: [NotificationsService],
+  exports: [
+    NotificationsService,
+    CompanyFundService,
+    BudgetService,
+    WalletAuditService,
+  ],
 })
 export class FinanceModule {}

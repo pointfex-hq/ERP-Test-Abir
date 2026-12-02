@@ -9,6 +9,7 @@ import {
   ChevronsRight,
   ClipboardList,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -43,6 +44,12 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  {
+    label: 'Overview',
+    to: '/overview',
+    icon: LayoutDashboard,
+    alwaysVisible: true,
+  },
   {
     label: 'People',
     to: '/people',
@@ -128,6 +135,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
+  '/overview': 'Dashboard Overview',
   '/people': 'People',
   '/roles-permissions': 'Roles & Permissions',
   '/audit-logs': 'Audit Logs',
@@ -266,16 +274,17 @@ export const AppShell: React.FC = () => {
             mini ? 'justify-center px-2' : 'justify-between px-4'
           } py-5`}
         >
-          <div className="flex items-center gap-3 overflow-hidden">
-            <BrandLogo size="sm" showGlow />
+          <Link
+            to="/overview"
+            className="flex min-w-0 items-center gap-2.5 transition-opacity hover:opacity-90"
+          >
+            <BrandLogo size="sm" variant="mark" />
             {!mini && (
-              <div className="min-w-0">
-                <span className="block truncate text-base font-bold tracking-tight text-white">
-                  POINTFEX
-                </span>
-              </div>
+              <span className="truncate text-[15px] font-bold tracking-[0.12em] text-white">
+                POINTFEX
+              </span>
             )}
-          </div>
+          </Link>
 
           {isMobileDrawer ? (
             <button

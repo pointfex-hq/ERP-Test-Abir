@@ -239,7 +239,7 @@ export const ProfileSettingsPage: React.FC = () => {
                       </span>
                       {preset.recommended && (
                         <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                          Official
+                          Default
                         </span>
                       )}
                     </div>

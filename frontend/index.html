@@ -12,9 +12,9 @@
           var appKey = lastUid ? 'pointfex_appearance_u_' + lastUid : 'pointfex_appearance_guest';
           var palKey = lastUid ? 'pointfex_palette_u_' + lastUid : 'pointfex_palette_guest';
           var app = localStorage.getItem(appKey) || 'SYSTEM';
-          var pal = localStorage.getItem(palKey) || 'pointfex';
-          var validPalettes = ['pointfex', 'modern', 'neutral', 'amber'];
-          if (validPalettes.indexOf(pal) === -1) pal = 'pointfex';
+          var pal = localStorage.getItem(palKey) || 'amber';
+          var validPalettes = ['amber', 'pointfex', 'neutral', 'emerald', 'violet', 'ocean', 'crimson'];
+          if (validPalettes.indexOf(pal) === -1) pal = 'amber';
 
           var sysDark =
             window.matchMedia &&

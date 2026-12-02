@@ -506,7 +506,7 @@ export const FinanceSettingsTab: React.FC<FinanceSettingsTabProps> = ({
             <button
               type="submit"
               disabled={savingOverride}
-              className="rounded-xl bg-[#111317] px-4 py-2 text-xs font-semibold text-white dark:bg-amber-500 dark:text-[#111317]"
+              className="whitespace-nowrap rounded-xl bg-[#111317] px-4 py-2 text-xs font-semibold text-white transition hover:bg-black disabled:opacity-50 dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
             >
               {savingOverride ? 'Applying...' : 'Set Salary Override'}
             </button>

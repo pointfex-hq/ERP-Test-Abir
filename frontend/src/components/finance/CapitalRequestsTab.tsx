@@ -159,16 +159,16 @@ export const CapitalRequestsTab: React.FC<CapitalRequestsTabProps> = ({
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       {r.status === 'PENDING' ? (
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => {
                               setDecisionTarget({ req: r, mode: 'APPROVE' });
                               setNote('');
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                             Approve
                           </button>
                           <button
@@ -177,9 +177,9 @@ export const CapitalRequestsTab: React.FC<CapitalRequestsTabProps> = ({
                               setDecisionTarget({ req: r, mode: 'REJECT' });
                               setNote('');
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 px-3 py-1.5 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/10"
                           >
-                            <XCircle className="h-3.5 w-3.5" />
+                            <XCircle className="h-3.5 w-3.5 shrink-0" />
                             Reject
                           </button>
                         </div>

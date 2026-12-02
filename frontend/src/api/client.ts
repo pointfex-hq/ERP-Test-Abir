@@ -17,6 +17,7 @@ import {
   AuditTransactionItem,
   CapitalRequestsListResponse,
   CompanyFundOverview,
+  DashboardOverviewResponse,
   InvitationSummary,
   InvitationValidationResponse,
   ManualAdjustmentItem,
@@ -1570,6 +1571,14 @@ export const financeApi = {
     const { data } = await apiClient.delete<FinanceSettingsResponse>(
       `/finance/salary-overrides/${userId}`,
     );
+    return data;
+  },
+};
+
+export const dashboardApi = {
+  async getOverview(): Promise<DashboardOverviewResponse> {
+    const { data } =
+      await apiClient.get<DashboardOverviewResponse>('/dashboard/overview');
     return data;
   },
 };

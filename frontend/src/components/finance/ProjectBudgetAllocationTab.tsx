@@ -263,9 +263,9 @@ export const ProjectBudgetAllocationTab: React.FC<
           <button
             type="button"
             onClick={() => setAdjOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#111317] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-[#111317]"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#111317] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
           >
-            <PlusCircle className="h-3.5 w-3.5" />
+            <PlusCircle className="h-3.5 w-3.5 shrink-0" />
             Issue Manual Bonus / Penalty
           </button>
         )}
@@ -326,9 +326,9 @@ export const ProjectBudgetAllocationTab: React.FC<
                               setAllocAmount('');
                               setAllocReason('');
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#111317] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-black dark:bg-amber-500 dark:text-[#111317]"
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#111317] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-black dark:bg-amber-500 dark:text-[#111317] dark:hover:bg-amber-400"
                           >
-                            <PlusCircle className="h-3.5 w-3.5" />
+                            <PlusCircle className="h-3.5 w-3.5 shrink-0" />
                             {p.authorizedBudget > 0
                               ? 'Add Budget'
                               : 'Allocate Budget'}
@@ -435,13 +435,13 @@ export const ProjectBudgetAllocationTab: React.FC<
                       {canApproveAdjustments && (
                         <td className="whitespace-nowrap px-4 py-2.5 text-right">
                           {needsReview ? (
-                            <div className="inline-flex items-center gap-1.5">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => void handleAcceptAdjustment(a.id)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
                               >
-                                <CheckCircle2 className="h-3 w-3" />
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                                 Accept
                               </button>
                               <button
@@ -451,9 +451,9 @@ export const ProjectBudgetAllocationTab: React.FC<
                                   setModifyAmount(String(a.amount));
                                   setModifyNote('');
                                 }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 px-2.5 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50 dark:border-amber-500/30 dark:text-amber-300"
+                                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-amber-300 px-3 py-1.5 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-50 dark:border-amber-500/30 dark:text-amber-300 dark:hover:bg-amber-500/10"
                               >
-                                <Pencil className="h-3 w-3" />
+                                <Pencil className="h-3.5 w-3.5 shrink-0" />
                                 Modify
                               </button>
                             </div>
@@ -527,16 +527,16 @@ export const ProjectBudgetAllocationTab: React.FC<
                     {canManageBudgets && (
                       <td className="whitespace-nowrap px-4 py-2.5 text-right">
                         {r.status === 'PENDING' ? (
-                          <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex items-center justify-end gap-1.5">
                             <button
                               type="button"
                               onClick={() => {
                                 setReqReview({ item: r, mode: 'APPROVE' });
                                 setReqNote('');
                               }}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
                             >
-                              <CheckCircle2 className="h-3 w-3" />
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                               Approve
                             </button>
                             <button
@@ -545,9 +545,9 @@ export const ProjectBudgetAllocationTab: React.FC<
                                 setReqReview({ item: r, mode: 'REJECT' });
                                 setReqNote('');
                               }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400"
+                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 px-3 py-1.5 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/10"
                             >
-                              <XCircle className="h-3 w-3" />
+                              <XCircle className="h-3.5 w-3.5 shrink-0" />
                               Reject
                             </button>
                           </div>

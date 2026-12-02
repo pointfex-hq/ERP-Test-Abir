@@ -9,6 +9,10 @@ import {
   TASK_EXEC_POOL_SHARE,
   TASK_PM_SHARE_WITH_EXEC,
 } from '../src/performance/performance.constants';
+import {
+  EXCEL_PERFORMANCE_TASKS,
+  PREVIOUS_TEAMS_AND_PROJECTS,
+} from './kpi-excel-data';
 
 type ExecCode = 'CTO' | 'CPO' | 'CFO' | 'CHRO';
 type WeightCat = 'SMALL' | 'MEDIUM' | 'LARGE' | 'CRITICAL' | 'CUSTOM';
@@ -339,57 +343,13 @@ const TEAMS_AND_PROJECTS: SeedTeamSpec[] = [
   },
 ];
 
-const WORKSTREAM_TITLES: Record<string, string[]> = {
-  vibewall: [
-    'Build campus story carousel & reaction bar',
-    'Implement WebSocket live post comment stream',
-    'Optimize feed cursor pagination & image compression',
-    'Add creator post engagement breakdown drawer',
-  ],
-  'student-management': [
-    'Implement section capacity & prerequisite validator',
-    'Build automated tuition invoice & waiver ledger',
-    'Create faculty attendance bulk CSV importer',
-    'Finalize semester transcript PDF generator',
-  ],
-  traversebd: [
-    'Build interactive 64-district destination map tiles',
-    'Integrate resort room availability date picker',
-    'Implement verified local guide booking flow',
-    'Add offline Bangla itinerary summary export',
-  ],
-  'quantum-ecom': [
-    'Implement distributed Redis cart stock reservation',
-    'Build multi-vendor order split & payout webhook',
-    'Optimize product catalog faceted filter indexing',
-    'Add flash-sale countdown & voucher validation',
-  ],
-  lawlens: [
-    'Build statute citation parser & case linker',
-    'Implement side-by-side contract clause diff view',
-    'Add court docket timeline & reminder alerts',
-    'Optimize Bengali/English bilingual judgment search',
-  ],
-  unibazar: [
-    'Build university email verification & campus badge',
-    'Implement buyer-seller real-time offer thread',
-    'Add marketplace feed geospatial dorm filtering',
-    'Build moderation queue for flagged listings',
-  ],
-  khelahobe: [
-    'Build hourly turf slot collision guard API',
-    'Implement knockout tournament bracket generator',
-    'Add split-payment squad booking confirmation',
-    'Build live match scorecard & MVP voting widget',
-  ],
-};
-
-const WEIGHT_BY_INDEX: Array<{ category: WeightCat; weight: number; priority: string }> = [
-  { category: 'MEDIUM', weight: 3, priority: 'MEDIUM' },
-  { category: 'LARGE', weight: 5, priority: 'HIGH' },
-  { category: 'CUSTOM', weight: 4, priority: 'MEDIUM' },
-  { category: 'CRITICAL', weight: 7, priority: 'URGENT' },
-];
+function weightToCategory(weight: number): WeightCat {
+  if (weight === 1) return 'SMALL';
+  if (weight === 3) return 'MEDIUM';
+  if (weight === 5) return 'LARGE';
+  if (weight === 7) return 'CRITICAL';
+  return 'CUSTOM';
+}
 
 export async function seedPointfexCompanyData(
   prisma: PrismaClient,
@@ -453,7 +413,7 @@ export async function seedPointfexCompanyData(
   const chroId = idOf('naim');
   const cpoId = idOf('azmainur');
 
-  // 2. Seed all 7 Teams & Members (idempotent)
+  // 2. Seed all 7 Active Teams & Members (idempotent - keep existing untouched)
   for (const spec of TEAMS_AND_PROJECTS) {
     const pmId = idOf(spec.pmKey);
     const exists = await prisma.team.findUnique({
@@ -479,113 +439,222 @@ export async function seedPointfexCompanyData(
     });
   }
 
-  // 3. Seed all 7 Projects + Snapshots + Resources + Milestones
-  if ((await prisma.project.count()) === 0) {
-    for (const spec of TEAMS_AND_PROJECTS) {
-      const team = await prisma.team.findUnique({
-        where: { name: spec.name },
-        include: {
-          pm: { include: { role: true } },
-          members: { include: { user: { include: { role: true } } } },
-        },
-      });
-      if (!team) continue;
-
-      const project = await prisma.project.create({
+  // 2b. Seed all 7 Previous Teams as DISSOLVED (idempotent)
+  const previousEndedAt = new Date('2026-11-18T12:00:00Z');
+  for (const spec of PREVIOUS_TEAMS_AND_PROJECTS) {
+    const pmId = idOf(spec.pmKey);
+    const exists = await prisma.team.findUnique({
+      where: { name: spec.name },
+      select: { id: true, status: true },
+    });
+    if (!exists) {
+      const team = await prisma.team.create({
         data: {
-          name: spec.projectName,
-          slug: spec.projectSlug,
-          description: spec.projectDescription,
-          status: 'ACTIVE',
-          teamId: team.id,
-          startDate: new Date('2026-10-20T00:00:00Z'),
-          deadline: new Date('2027-01-31T23:59:59Z'),
+          name: spec.name,
+          description: spec.description,
+          pmId,
+          status: 'DISSOLVED',
+          dissolvedAt: previousEndedAt,
+          createdAt: new Date('2026-10-28T06:00:00Z'),
           createdById: ceoUser.id,
         },
       });
-
-      await prisma.projectTeamSnapshot.create({
-        data: {
-          projectId: project.id,
+      await prisma.teamMember.createMany({
+        data: spec.memberKeys.map((mk) => ({
           teamId: team.id,
-          teamName: team.name,
-          pmId: team.pm.id,
-          pmName: team.pm.fullName,
-          pmEmail: team.pm.email,
-          pmProfilePicture: team.pm.profilePicture,
-        },
+          userId: idOf(mk),
+          addedById: ceoUser.id,
+          joinedAt: new Date('2026-10-28T06:00:00Z'),
+        })),
       });
-
-      if (team.members.length > 0) {
-        await prisma.projectTeamMember.createMany({
-          data: team.members.map((m) => ({
-            projectId: project.id,
-            userId: m.user.id,
-            memberName: m.user.fullName,
-            memberEmail: m.user.email,
-            memberRole: m.user.role.name,
-            memberProfilePicture: m.user.profilePicture,
-          })),
-        });
-      }
-
-      await prisma.projectResource.createMany({
-        data: [
-          {
-            projectId: project.id,
-            resourceType: 'GITHUB_REPOSITORY',
-            displayName: `${spec.projectName} Repository`,
-            url: spec.repoUrl,
-            description: 'Main application backend and frontend monorepo.',
-            createdById: ceoUser.id,
-          },
-          {
-            projectId: project.id,
-            resourceType: 'FIGMA_DESIGN',
-            displayName: `${spec.projectName} UI Kit`,
-            url: spec.figmaUrl,
-            description: 'Design system components and interactive prototypes.',
-            createdById: ceoUser.id,
-          },
-        ],
-      });
-
-      await prisma.projectMilestone.createMany({
-        data: [
-          {
-            projectId: project.id,
-            title: 'Core Architecture & Schema Sign-off',
-            description: 'Initial domain models, RBAC policies, and UI skeleton.',
-            dueDate: new Date('2026-11-10T00:00:00Z'),
-            status: 'COMPLETED',
-            completedAt: new Date('2026-11-09T17:00:00Z'),
-            createdById: ceoUser.id,
-          },
-          {
-            projectId: project.id,
-            title: spec.milestoneTitle,
-            description: 'Feature implementation, integration tests, and UAT pass.',
-            dueDate: new Date('2026-12-20T00:00:00Z'),
-            status: 'IN_PROGRESS',
-            createdById: ceoUser.id,
-          },
-        ],
+    } else if (exists.status !== 'DISSOLVED') {
+      await prisma.team.update({
+        where: { id: exists.id },
+        data: { status: 'DISSOLVED', dissolvedAt: previousEndedAt },
       });
     }
-    console.log('Seeded 7 Pointfex teams and 7 active projects.');
   }
 
-  // 4. Seed 4 Weekly Evaluation Periods + Tasks + Weights + XP + KPIs + Exec Evaluations
-  if ((await prisma.task.count()) > 0) {
-    return;
+  // 3. Ensure all 7 Active Projects & all 7 Previous ARCHIVED Projects + Snapshots + Milestones
+  const createProjectWithSnapshot = async (input: {
+    teamName: string;
+    projectName: string;
+    projectSlug: string;
+    projectDescription: string;
+    status: 'ACTIVE' | 'ARCHIVED';
+    startDate: Date;
+    deadline: Date;
+    archivedAt?: Date | null;
+    repoUrl?: string;
+    figmaUrl?: string;
+    milestoneTitle: string;
+  }) => {
+    const existing = await prisma.project.findUnique({
+      where: { slug: input.projectSlug },
+      select: { id: true, status: true },
+    });
+    if (existing) {
+      if (input.status === 'ARCHIVED' && existing.status !== 'ARCHIVED') {
+        await prisma.project.update({
+          where: { id: existing.id },
+          data: { status: 'ARCHIVED', archivedAt: input.archivedAt ?? previousEndedAt },
+        });
+      }
+      return;
+    }
+
+    const team = await prisma.team.findUnique({
+      where: { name: input.teamName },
+      include: {
+        pm: { include: { role: true } },
+        members: { include: { user: { include: { role: true } } } },
+      },
+    });
+    if (!team) return;
+
+    const project = await prisma.project.create({
+      data: {
+        name: input.projectName,
+        slug: input.projectSlug,
+        description: input.projectDescription,
+        status: input.status,
+        teamId: team.id,
+        startDate: input.startDate,
+        deadline: input.deadline,
+        archivedAt: input.archivedAt ?? null,
+        createdById: ceoUser.id,
+      },
+    });
+
+    await prisma.projectTeamSnapshot.create({
+      data: {
+        projectId: project.id,
+        teamId: team.id,
+        teamName: team.name,
+        pmId: team.pm.id,
+        pmName: team.pm.fullName,
+        pmEmail: team.pm.email,
+        pmProfilePicture: team.pm.profilePicture,
+      },
+    });
+
+    if (team.members.length > 0) {
+      await prisma.projectTeamMember.createMany({
+        data: team.members.map((m) => ({
+          projectId: project.id,
+          userId: m.user.id,
+          memberName: m.user.fullName,
+          memberEmail: m.user.email,
+          memberRole: m.user.role.name,
+          memberProfilePicture: m.user.profilePicture,
+        })),
+      });
+    }
+
+    if (input.repoUrl || input.figmaUrl) {
+      const resources = [];
+      if (input.repoUrl) {
+        resources.push({
+          projectId: project.id,
+          resourceType: 'GITHUB_REPOSITORY',
+          displayName: `${input.projectName} Repository`,
+          url: input.repoUrl,
+          description: 'Main application backend and frontend monorepo.',
+          createdById: ceoUser.id,
+        });
+      }
+      if (input.figmaUrl) {
+        resources.push({
+          projectId: project.id,
+          resourceType: 'FIGMA_DESIGN',
+          displayName: `${input.projectName} UI Kit`,
+          url: input.figmaUrl,
+          description: 'Design system components and interactive prototypes.',
+          createdById: ceoUser.id,
+        });
+      }
+      if (resources.length > 0) {
+        await prisma.projectResource.createMany({ data: resources });
+      }
+    }
+
+    await prisma.projectMilestone.createMany({
+      data:
+        input.status === 'ARCHIVED'
+          ? [
+              {
+                projectId: project.id,
+                title: input.milestoneTitle,
+                description: 'Previous sprint delivery & final presentation handover.',
+                dueDate: input.deadline,
+                status: 'COMPLETED',
+                completedAt: input.archivedAt ?? input.deadline,
+                createdById: ceoUser.id,
+              },
+            ]
+          : [
+              {
+                projectId: project.id,
+                title: 'Core Architecture & Schema Sign-off',
+                description: 'Initial domain models, RBAC policies, and UI skeleton.',
+                dueDate: new Date('2026-11-10T00:00:00Z'),
+                status: 'COMPLETED',
+                completedAt: new Date('2026-11-09T17:00:00Z'),
+                createdById: ceoUser.id,
+              },
+              {
+                projectId: project.id,
+                title: input.milestoneTitle,
+                description: 'Feature implementation, integration tests, and UAT pass.',
+                dueDate: new Date('2026-12-20T00:00:00Z'),
+                status: 'IN_PROGRESS',
+                createdById: ceoUser.id,
+              },
+            ],
+    });
+  };
+
+  for (const spec of TEAMS_AND_PROJECTS) {
+    await createProjectWithSnapshot({
+      teamName: spec.name,
+      projectName: spec.projectName,
+      projectSlug: spec.projectSlug,
+      projectDescription: spec.projectDescription,
+      status: 'ACTIVE',
+      startDate: new Date('2026-10-20T00:00:00Z'),
+      deadline: new Date('2027-01-31T23:59:59Z'),
+      repoUrl: spec.repoUrl,
+      figmaUrl: spec.figmaUrl,
+      milestoneTitle: spec.milestoneTitle,
+    });
   }
 
-  const now = new Date();
-  const weekOffsets = [21, 14, 7, 0];
+  for (const spec of PREVIOUS_TEAMS_AND_PROJECTS) {
+    await createProjectWithSnapshot({
+      teamName: spec.name,
+      projectName: spec.projectName,
+      projectSlug: spec.projectSlug,
+      projectDescription: spec.projectDescription,
+      status: 'ARCHIVED',
+      startDate: new Date('2026-10-28T00:00:00Z'),
+      deadline: new Date('2026-11-18T12:00:00Z'),
+      archivedAt: previousEndedAt,
+      milestoneTitle: `${spec.projectName} Final Delivery & Archive`,
+    });
+  }
+  console.log('Verified/seeded 7 active + 7 dissolved previous Pointfex teams and projects.');
+
+  // 4. Ensure 5 Fixed Evaluation Periods covering Previous + Current Excel sheets (Oct 28 -> Dec 2, 2026)
+  const excelWeekRefs = [
+    '2026-10-31T06:00:00Z',
+    '2026-11-07T06:00:00Z',
+    '2026-11-14T06:00:00Z',
+    '2026-11-21T06:00:00Z',
+    '2026-11-28T06:00:00Z',
+  ];
   const periods: Array<{ id: bigint; startAt: Date; endAt: Date; periodKey: string }> = [];
-  for (const daysAgo of weekOffsets) {
-    const refDate = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
-    const bounds = getEvaluationPeriodBounds(refDate);
+  for (let i = 0; i < excelWeekRefs.length; i++) {
+    const bounds = getEvaluationPeriodBounds(new Date(excelWeekRefs[i]));
     const period = await prisma.evaluationPeriod.upsert({
       where: { periodKey: bounds.periodKey },
       update: {},
@@ -595,7 +664,7 @@ export async function seedPointfexCompanyData(
         startAt: bounds.startAt,
         endAt: bounds.endAt,
         timezone: bounds.timezone,
-        status: daysAgo === 0 ? 'OPEN' : 'CLOSED',
+        status: i === excelWeekRefs.length - 1 ? 'OPEN' : 'CLOSED',
       },
     });
     periods.push({
@@ -605,811 +674,637 @@ export async function seedPointfexCompanyData(
       periodKey: period.periodKey,
     });
   }
-  const [pW3, pW2, pW1, pCurr] = periods;
 
-  const projects = await prisma.project.findMany({
-    where: { teamId: { not: null } },
-    select: { id: true, slug: true, teamId: true, name: true },
+  const currentNowBounds = getEvaluationPeriodBounds(new Date());
+  if (!periods.some((p) => p.periodKey === currentNowBounds.periodKey)) {
+    const extraPeriod = await prisma.evaluationPeriod.upsert({
+      where: { periodKey: currentNowBounds.periodKey },
+      update: {},
+      create: {
+        periodKey: currentNowBounds.periodKey,
+        label: currentNowBounds.label,
+        startAt: currentNowBounds.startAt,
+        endAt: currentNowBounds.endAt,
+        timezone: currentNowBounds.timezone,
+        status: 'OPEN',
+      },
+    });
+    periods.push({
+      id: extraPeriod.id,
+      startAt: extraPeriod.startAt,
+      endAt: extraPeriod.endAt,
+      periodKey: extraPeriod.periodKey,
+    });
+  }
+
+  const periodByKey = new Map(periods.map((p) => [p.periodKey, p]));
+  const resolvePeriodForDate = (isoDate: string) => {
+    const key = getEvaluationPeriodBounds(new Date(`${isoDate}T06:00:00Z`)).periodKey;
+    return periodByKey.get(key) ?? periods[periods.length - 1];
+  };
+
+  // 5. Re-seed Tasks & Performance KPI/XP strictly from the 14 Excel team sheets (idempotent)
+  const excelMarker = await prisma.task.findFirst({
+    where: {
+      title:
+        'Project Charter Documentation & Scope Definition (VibeWall 10-Day MVP Baseline)',
+    },
+    select: { id: true },
   });
-  const projectBySlug = new Map(projects.map((p) => [p.slug, p]));
 
-  let taskCounter = 1001;
-  const nextTaskNumber = () => `TSK-${taskCounter++}`;
+  if (!excelMarker) {
+    // Remove previous synthetic task/performance records without touching users, teams, projects, or finance
+    await prisma.kpiHistoryEntry.deleteMany();
+    await prisma.disciplinaryAction.deleteMany();
+    await prisma.taskEvaluatorScore.deleteMany();
+    await prisma.taskSatisfactionSummary.deleteMany();
+    await prisma.squadWeeklyKpi.deleteMany();
+    await prisma.employeeWeeklyKpi.deleteMany();
+    await prisma.xpTransaction.deleteMany();
+    await prisma.taskWeightHistory.deleteMany();
+    await prisma.taskWeight.deleteMany();
+    await prisma.taskAttachment.deleteMany();
+    await prisma.taskComment.deleteMany();
+    await prisma.taskAssignment.deleteMany();
+    await prisma.task.deleteMany();
+    await prisma.user.updateMany({ data: { xpBalance: 0 } });
 
-  const xpRunningBalance = new Map<string, number>();
-  const creditXp = async (input: {
-    userId: bigint;
-    taskId: bigint;
-    type: string;
-    delta: number;
-    prevWeight: number | null;
-    newWeight: number | null;
-    authorizedById: bigint;
-    note: string;
-    at: Date;
-  }) => {
-    const key = input.userId.toString();
-    const prevBal = xpRunningBalance.get(key) ?? 0;
-    const newBal = prevBal + input.delta;
-    xpRunningBalance.set(key, newBal);
-    await prisma.xpTransaction.create({
-      data: {
-        userId: input.userId,
-        taskId: input.taskId,
-        transactionType: input.type,
-        xpDelta: input.delta,
+    const allProjects = await prisma.project.findMany({
+      where: { teamId: { not: null } },
+      select: { id: true, slug: true, teamId: true, name: true },
+    });
+    const projectBySlug = new Map(allProjects.map((p) => [p.slug, p]));
+
+    const chunkArray = <T>(arr: T[], size: number): T[][] => {
+      const chunks: T[][] = [];
+      for (let i = 0; i < arr.length; i += size) {
+        chunks.push(arr.slice(i, i + size));
+      }
+      return chunks;
+    };
+
+    let taskCounter = 1001;
+    const preparedTasks = EXCEL_PERFORMANCE_TASKS.map((spec) => {
+      const proj = projectBySlug.get(spec.projectSlug);
+      if (!proj || !proj.teamId) {
+        throw new Error(`Missing project/team for slug "${spec.projectSlug}"`);
+      }
+      const period = resolvePeriodForDate(spec.deadline);
+      const assignedAt = new Date(`${spec.assignedDate}T04:00:00Z`);
+      const deadlineAt = new Date(`${spec.deadline}T06:00:00Z`);
+      const completedAt = new Date(`${spec.deadline}T06:30:00Z`);
+      const pmId = idOf(spec.pmKey);
+      const assigneeId = idOf(spec.assigneeKey);
+      const taskNumber = `TSK-${taskCounter++}`;
+      const isWeightApproved =
+        spec.book === 'previous' || spec.chroScore !== null || spec.isChroNote;
+
+      return {
+        spec,
+        proj,
+        period,
+        assignedAt,
+        deadlineAt,
+        completedAt,
+        pmId,
+        assigneeId,
+        taskNumber,
+        isWeightApproved,
+      };
+    });
+
+    const createdTasks: Array<
+      (typeof preparedTasks)[number] & {
+        taskId: bigint;
+        taskWeightId: bigint | null;
+      }
+    > = [];
+    for (const batch of chunkArray(preparedTasks, 5)) {
+      const results = await Promise.all(
+        batch.map(async (item) => {
+          const { spec, proj, period, assignedAt, deadlineAt, completedAt, pmId, assigneeId, taskNumber, isWeightApproved } =
+            item;
+          const weightVal = spec.weight;
+          const category = weightVal !== null ? weightToCategory(weightVal) : null;
+          const hasChroOnly = spec.pmScore === null && spec.chroScore !== null;
+          const proposerId = hasChroOnly ? chroId : pmId;
+
+          const created = await prisma.task.create({
+            data: {
+              taskNumber,
+              title: spec.title,
+              description: `${spec.description}${spec.excelStatus ? ` [Excel Status: ${spec.excelStatus}]` : ''}`,
+              projectId: proj.id,
+              assignedToId: assigneeId,
+              assignedPeriodId: period.id,
+              priority:
+                (weightVal ?? 0) >= 5
+                  ? 'HIGH'
+                  : (weightVal ?? 0) >= 3
+                    ? 'MEDIUM'
+                    : 'LOW',
+              status: spec.erpStatus,
+              deadline: deadlineAt,
+              completedAt: spec.erpStatus === 'COMPLETED' ? completedAt : null,
+              createdAt: assignedAt,
+              assignments: {
+                create: {
+                  assignedById: proposerId,
+                  assignedToId: assigneeId,
+                  assignmentNote: spec.isChroNote
+                    ? 'CHRO team review / presentation evaluation.'
+                    : `Imported from ${spec.teamName} KPI tracker.`,
+                  isCurrent: true,
+                  assignedAt,
+                },
+              },
+              ...(weightVal !== null && category !== null
+                ? {
+                    taskWeight: {
+                      create: {
+                        category,
+                        proposedWeight: weightVal,
+                        approvedWeight: isWeightApproved ? weightVal : null,
+                        status: isWeightApproved ? 'APPROVED' : 'PENDING',
+                        proposedById: proposerId,
+                        reviewedById: isWeightApproved ? chroId : null,
+                        reviewedAt: isWeightApproved
+                          ? new Date(assignedAt.getTime() + 3600 * 1000)
+                          : null,
+                        reviewNote: isWeightApproved
+                          ? 'Verified from team KPI sheet.'
+                          : 'Pending CHRO weight verification.',
+                      },
+                    },
+                  }
+                : {}),
+            },
+            select: { id: true, taskWeight: { select: { id: true } } },
+          });
+          return { ...item, taskId: created.id, taskWeightId: created.taskWeight?.id ?? null };
+        }),
+      );
+      createdTasks.push(...results);
+    }
+
+    // Wait: TaskWeightHistory requires taskId too, so let's insert TaskWeightHistory cleanly via createMany
+    const weightHistoryRows: Array<{
+      taskWeightId: bigint;
+      taskId: bigint;
+      action: string;
+      category: string;
+      proposedWeight: number;
+      approvedWeight: number | null;
+      status: string;
+      actorId: bigint;
+      createdAt: Date;
+    }> = [];
+
+    for (const ct of createdTasks) {
+      if (!ct.taskWeightId || ct.spec.weight === null) continue;
+      const category = weightToCategory(ct.spec.weight);
+      const hasChroOnly = ct.spec.pmScore === null && ct.spec.chroScore !== null;
+      const proposerId = hasChroOnly ? chroId : ct.pmId;
+      weightHistoryRows.push({
+        taskWeightId: ct.taskWeightId,
+        taskId: ct.taskId,
+        action: 'PROPOSED',
+        category,
+        proposedWeight: ct.spec.weight,
+        approvedWeight: null,
+        status: 'PENDING',
+        actorId: proposerId,
+        createdAt: ct.assignedAt,
+      });
+      if (ct.isWeightApproved) {
+        weightHistoryRows.push({
+          taskWeightId: ct.taskWeightId,
+          taskId: ct.taskId,
+          action: 'CHRO_APPROVED',
+          category,
+          proposedWeight: ct.spec.weight,
+          approvedWeight: ct.spec.weight,
+          status: 'APPROVED',
+          actorId: chroId,
+          createdAt: new Date(ct.assignedAt.getTime() + 3600 * 1000),
+        });
+      }
+    }
+    if (weightHistoryRows.length > 0) {
+      await prisma.taskWeightHistory.createMany({ data: weightHistoryRows });
+    }
+
+    // Create TaskSatisfactionSummary + TaskEvaluatorScores for evaluated tasks
+    const evaluatedItems = createdTasks.filter(
+      (ct) =>
+        ct.spec.erpStatus === 'COMPLETED' &&
+        (ct.spec.pmScore !== null || ct.spec.chroScore !== null),
+    );
+    const kpiHistoryRows: Array<{
+      userId: bigint;
+      evaluationPeriodId: bigint;
+      teamId: bigint;
+      taskId: bigint;
+      eventType: string;
+      previousScore: null;
+      updatedScore: number;
+      pmScore: number | null;
+      componentsSnapshot: Record<string, { score: number; approvalStatus: string }>;
+      reason: string;
+      authorizedById: bigint;
+      createdAt: Date;
+    }> = [];
+
+    for (const batch of chunkArray(evaluatedItems, 5)) {
+      await Promise.all(
+        batch.map(async (item) => {
+          const { spec, proj, period, completedAt, pmId, assigneeId, taskId } = item;
+          const hasPm = spec.pmScore !== null;
+          const hasChro = spec.chroScore !== null;
+
+          let officialScore = 0;
+          const evaluatorRows: Array<{
+            taskId: bigint;
+            component: string;
+            weight: number;
+            evaluatorId: bigint;
+            score: number;
+            approvalStatus: string;
+            submittedAt: Date;
+            approvedById: bigint;
+            approvedAt: Date;
+          }> = [];
+
+          if (hasPm && hasChro) {
+            officialScore = round2(
+              spec.pmScore! * TASK_PM_SHARE_WITH_EXEC +
+                spec.chroScore! * TASK_EXEC_POOL_SHARE,
+            );
+            evaluatorRows.push(
+              {
+                taskId,
+                component: 'PM',
+                weight: TASK_PM_SHARE_WITH_EXEC,
+                evaluatorId: pmId,
+                score: spec.pmScore!,
+                approvalStatus: 'APPROVED',
+                submittedAt: completedAt,
+                approvedById: pmId,
+                approvedAt: completedAt,
+              },
+              {
+                taskId,
+                component: 'CHRO',
+                weight: TASK_EXEC_POOL_SHARE,
+                evaluatorId: chroId,
+                score: spec.chroScore!,
+                approvalStatus: 'APPROVED',
+                submittedAt: completedAt,
+                approvedById: chroId,
+                approvedAt: new Date(completedAt.getTime() + 3600 * 1000),
+              },
+            );
+          } else if (hasPm) {
+            officialScore = round2(spec.pmScore!);
+            evaluatorRows.push({
+              taskId,
+              component: 'PM',
+              weight: 1,
+              evaluatorId: pmId,
+              score: spec.pmScore!,
+              approvalStatus: 'APPROVED',
+              submittedAt: completedAt,
+              approvedById: pmId,
+              approvedAt: completedAt,
+            });
+          } else if (hasChro) {
+            officialScore = round2(spec.chroScore!);
+            evaluatorRows.push({
+              taskId,
+              component: 'CHRO',
+              weight: 1,
+              evaluatorId: chroId,
+              score: spec.chroScore!,
+              approvalStatus: 'APPROVED',
+              submittedAt: completedAt,
+              approvedById: chroId,
+              approvedAt: completedAt,
+            });
+          }
+
+          await prisma.taskSatisfactionSummary.create({
+            data: {
+              taskId,
+              employeeId: assigneeId,
+              projectId: proj.id,
+              teamId: proj.teamId!,
+              evaluationPeriodId: period.id,
+              pmScore: hasPm ? round2(spec.pmScore!) : null,
+              officialScore,
+              status: 'AVAILABLE',
+              pmSubmittedById: hasPm ? pmId : chroId,
+              pmSubmittedAt: completedAt,
+              evaluatorScores: {
+                create: evaluatorRows,
+              },
+            },
+          });
+
+          kpiHistoryRows.push({
+            userId: assigneeId,
+            evaluationPeriodId: period.id,
+            teamId: proj.teamId!,
+            taskId,
+            eventType: hasPm ? 'PM_EVALUATION_SUBMITTED' : 'EXECUTIVE_SCORE_ADJUSTED',
+            previousScore: null,
+            updatedScore: officialScore,
+            pmScore: hasPm ? round2(spec.pmScore!) : null,
+            componentsSnapshot: Object.fromEntries(
+              evaluatorRows.map((c) => [
+                c.component,
+                { score: c.score, approvalStatus: 'APPROVED' },
+              ]),
+            ),
+            reason:
+              hasPm && hasChro
+                ? 'PM & CHRO satisfaction scores recorded from team KPI sheet.'
+                : hasPm
+                  ? 'PM satisfaction score recorded from team KPI sheet.'
+                  : 'CHRO review / presentation evaluation recorded from team KPI sheet.',
+            authorizedById: hasPm ? pmId : chroId,
+            createdAt: completedAt,
+          });
+        }),
+      );
+    }
+
+    if (kpiHistoryRows.length > 0) {
+      await prisma.kpiHistoryEntry.createMany({ data: kpiHistoryRows });
+    }
+
+    // Credit XP chronologically per user
+    const xpTasksSorted = [...createdTasks]
+      .filter((ct) => ct.spec.awardXp && ct.spec.weight !== null && ct.spec.weight > 0)
+      .sort((a, b) => a.completedAt.getTime() - b.completedAt.getTime());
+
+    const xpRunningBalance = new Map<string, number>();
+    const xpTxRows: Array<{
+      userId: bigint;
+      taskId: bigint;
+      transactionType: string;
+      xpDelta: number;
+      previousBalance: number;
+      newBalance: number;
+      previousWeight: null;
+      newWeight: number;
+      authorizedById: bigint;
+      referenceNote: string;
+      createdAt: Date;
+    }> = [];
+
+    for (const item of xpTasksSorted) {
+      const delta = computeXpForWeight(item.spec.weight!);
+      if (delta <= 0) continue;
+      const uidKey = item.assigneeId.toString();
+      const prevBal = xpRunningBalance.get(uidKey) ?? 0;
+      const newBal = prevBal + delta;
+      xpRunningBalance.set(uidKey, newBal);
+      xpTxRows.push({
+        userId: item.assigneeId,
+        taskId: item.taskId,
+        transactionType: 'TASK_COMPLETION',
+        xpDelta: delta,
         previousBalance: prevBal,
         newBalance: newBal,
-        previousWeight: input.prevWeight,
-        newWeight: input.newWeight,
-        authorizedById: input.authorizedById,
-        referenceNote: input.note,
-        createdAt: input.at,
-      },
-    });
-  };
-
-  // Company-level active strategic tasks (2)
-  const companyTaskSpecs = [
-    {
-      title: 'Finalize Q4 Cloud & Database Scaling Budget',
-      description:
-        'Audit staging and production Postgres capacity ahead of Quantum Ecom and UniBazar traffic spikes.',
-      assignedById: ceoUser.id,
-      assignedToId: ctoId,
-      priority: 'HIGH',
-      status: 'IN_PROGRESS',
-    },
-    {
-      title: 'Q4 Engineering KPI Calibration & Policy Brief',
-      description:
-        'Publish team evaluation rubrics and onboarding checklist for all 7 Pointfex squads.',
-      assignedById: ceoUser.id,
-      assignedToId: chroId,
-      priority: 'MEDIUM',
-      status: 'TODO',
-    },
-  ];
-  for (const ct of companyTaskSpecs) {
-    const taskNumber = nextTaskNumber();
-    const t = await prisma.task.create({
-      data: {
-        taskNumber,
-        title: ct.title,
-        description: ct.description,
-        projectId: null,
-        assignedToId: ct.assignedToId,
-        assignedPeriodId: pCurr.id,
-        priority: ct.priority,
-        status: ct.status,
-        deadline: new Date(pCurr.startAt.getTime() + 6 * 24 * 3600 * 1000),
-      },
-    });
-    await prisma.taskAssignment.create({
-      data: {
-        taskId: t.id,
-        assignedById: ct.assignedById,
-        assignedToId: ct.assignedToId,
-        assignmentNote: 'Executive priority item for current week.',
-        isCurrent: true,
-      },
-    });
-  }
-
-  // Active current-week Kanban tasks across all 7 projects (including PENDING weights for CHRO queue)
-  for (let sIdx = 0; sIdx < TEAMS_AND_PROJECTS.length; sIdx++) {
-    const spec = TEAMS_AND_PROJECTS[sIdx];
-    const proj = projectBySlug.get(spec.projectSlug);
-    if (!proj || !proj.teamId) continue;
-    const pmId = idOf(spec.pmKey);
-    const titles = WORKSTREAM_TITLES[spec.projectSlug] ?? ['Deliver sprint feature'];
-
-    // Active Task A (IN_REVIEW or IN_PROGRESS)
-    const devAId = idOf(spec.memberKeys[0]);
-    const statusA = sIdx % 2 === 0 ? 'IN_REVIEW' : 'IN_PROGRESS';
-    const taskA = await prisma.task.create({
-      data: {
-        taskNumber: nextTaskNumber(),
-        title: `[Sprint] ${titles[0]}`,
-        description: `${spec.projectName} active sprint deliverable handled by ${userMetaByKey.get(spec.memberKeys[0])?.fullName}.`,
-        projectId: proj.id,
-        assignedToId: devAId,
-        assignedPeriodId: pCurr.id,
-        priority: sIdx % 3 === 0 ? 'URGENT' : 'HIGH',
-        status: statusA,
-        deadline: new Date(pCurr.startAt.getTime() + 5 * 24 * 3600 * 1000),
-      },
-    });
-    await prisma.taskAssignment.create({
-      data: {
-        taskId: taskA.id,
-        assignedById: pmId,
-        assignedToId: devAId,
-        assignmentNote: 'Current sprint flagship deliverable.',
-        isCurrent: true,
-      },
-    });
-    if (statusA === 'IN_REVIEW') {
-      await prisma.taskComment.create({
-        data: {
-          taskId: taskA.id,
-          userId: devAId,
-          content: 'PR submitted and integration suite verified locally. Ready for PM review.',
-        },
-      });
-      await prisma.taskAttachment.create({
-        data: {
-          taskId: taskA.id,
-          uploadedById: devAId,
-          fileName: `${spec.projectName} Sprint PR`,
-          fileUrl: `${spec.repoUrl}/pull/${12 + sIdx}`,
-          fileType: 'CODE',
-        },
+        previousWeight: null,
+        newWeight: item.spec.weight!,
+        authorizedById: item.isWeightApproved ? chroId : item.pmId,
+        referenceNote: `${item.taskNumber} (${item.spec.teamName}) completion XP`,
+        createdAt: item.completedAt,
       });
     }
-    const weightStatusA = sIdx < 4 ? 'PENDING' : 'APPROVED';
-    const twA = await prisma.taskWeight.create({
-      data: {
-        taskId: taskA.id,
-        category: 'LARGE',
-        proposedWeight: 5,
-        approvedWeight: weightStatusA === 'APPROVED' ? 5 : null,
-        status: weightStatusA,
-        proposedById: pmId,
-        reviewedById: weightStatusA === 'APPROVED' ? chroId : null,
-        reviewedAt: weightStatusA === 'APPROVED' ? new Date(pCurr.startAt.getTime() + 6 * 3600 * 1000) : null,
-        reviewNote:
-          weightStatusA === 'PENDING'
-            ? `Pending CHRO verification for ${spec.projectName} sprint scope.`
-            : 'Verified against sprint technical complexity.',
-      },
-    });
-    await prisma.taskWeightHistory.create({
-      data: {
-        taskWeightId: twA.id,
-        taskId: taskA.id,
-        action: weightStatusA === 'PENDING' ? 'PROPOSED' : 'CHRO_APPROVED',
-        category: 'LARGE',
-        proposedWeight: 5,
-        approvedWeight: weightStatusA === 'APPROVED' ? 5 : null,
-        status: weightStatusA,
-        actorId: weightStatusA === 'PENDING' ? pmId : chroId,
-      },
-    });
-
-    // Active Task B (TODO or BLOCKED)
-    const devBKey = spec.memberKeys[1 % spec.memberKeys.length];
-    const devBId = idOf(devBKey);
-    const statusB = sIdx === 3 || sIdx === 5 ? 'BLOCKED' : 'TODO';
-    const taskB = await prisma.task.create({
-      data: {
-        taskNumber: nextTaskNumber(),
-        title: `[Backlog] ${titles[1 % titles.length]}`,
-        description: `${spec.projectName} queued milestone module.`,
-        projectId: proj.id,
-        assignedToId: devBId,
-        assignedPeriodId: pCurr.id,
-        priority: 'MEDIUM',
-        status: statusB,
-        deadline: new Date(pCurr.startAt.getTime() + 6 * 24 * 3600 * 1000),
-      },
-    });
-    await prisma.taskAssignment.create({
-      data: {
-        taskId: taskB.id,
-        assignedById: pmId,
-        assignedToId: devBId,
-        assignmentNote: statusB === 'BLOCKED' ? 'Waiting on staging webhook credentials.' : 'Ready to pick up next.',
-        isCurrent: true,
-      },
-    });
-  }
-
-  // Helper to create a completed + evaluated task across any week
-  const execIdMap: Record<ExecCode, bigint> = {
-    CTO: ctoId,
-    CPO: cpoId,
-    CFO: cfoId,
-    CHRO: chroId,
-  };
-
-  const createCompletedPerfTask = async (cfg: {
-    title: string;
-    description: string;
-    projectId: bigint;
-    teamId: bigint;
-    assignedById: bigint;
-    assignedToId: bigint;
-    period: { id: bigint; startAt: Date };
-    priority: string;
-    category: WeightCat;
-    proposedWeight: number;
-    approvedWeight: number | null;
-    weightStatus: 'APPROVED' | 'PENDING';
-    weightAdjustedFrom?: number;
-    pmScore: number;
-    execAdjustments?: Partial<Record<ExecCode, number>>;
-    dayOffsetHours?: number;
-  }) => {
-    const taskNumber = nextTaskNumber();
-    const offset = cfg.dayOffsetHours ?? 8;
-    const assignedAt = new Date(cfg.period.startAt.getTime() + offset * 3600 * 1000);
-    const completedAt = new Date(cfg.period.startAt.getTime() + (offset + 44) * 3600 * 1000);
-
-    const task = await prisma.task.create({
-      data: {
-        taskNumber,
-        title: cfg.title,
-        description: cfg.description,
-        projectId: cfg.projectId,
-        assignedToId: cfg.assignedToId,
-        assignedPeriodId: cfg.period.id,
-        priority: cfg.priority,
-        status: 'COMPLETED',
-        deadline: new Date(cfg.period.startAt.getTime() + 108 * 3600 * 1000),
-        completedAt,
-        createdAt: assignedAt,
-      },
-    });
-
-    await prisma.taskAssignment.create({
-      data: {
-        taskId: task.id,
-        assignedById: cfg.assignedById,
-        assignedToId: cfg.assignedToId,
-        assignmentNote: 'Assigned within weekly sprint plan.',
-        isCurrent: true,
-        assignedAt,
-      },
-    });
-
-    const isPendingWeight = cfg.weightStatus === 'PENDING';
-    const tw = await prisma.taskWeight.create({
-      data: {
-        taskId: task.id,
-        category: cfg.category,
-        proposedWeight: cfg.proposedWeight,
-        approvedWeight: isPendingWeight ? null : cfg.approvedWeight,
-        status: cfg.weightStatus,
-        proposedById: cfg.assignedById,
-        reviewedById: isPendingWeight ? null : chroId,
-        reviewedAt: isPendingWeight ? null : new Date(assignedAt.getTime() + 4 * 3600 * 1000),
-        reviewNote: isPendingWeight
-          ? 'Provisional XP credited; awaiting CHRO weight verification.'
-          : cfg.weightAdjustedFrom
-            ? `CHRO adjusted weight ${cfg.weightAdjustedFrom} -> ${cfg.approvedWeight} after architecture audit.`
-            : 'Reviewed and verified by CHRO.',
-      },
-    });
-
-    await prisma.taskWeightHistory.create({
-      data: {
-        taskWeightId: tw.id,
-        taskId: task.id,
-        action: 'PROPOSED',
-        category: cfg.category,
-        proposedWeight: cfg.proposedWeight,
-        status: 'PENDING',
-        actorId: cfg.assignedById,
-        createdAt: assignedAt,
-      },
-    });
-
-    if (cfg.weightStatus === 'APPROVED' && cfg.approvedWeight !== null) {
-      if (cfg.weightAdjustedFrom) {
-        await prisma.taskWeightHistory.create({
-          data: {
-            taskWeightId: tw.id,
-            taskId: task.id,
-            action: 'CHRO_APPROVED',
-            category: cfg.category,
-            proposedWeight: cfg.proposedWeight,
-            approvedWeight: cfg.weightAdjustedFrom,
-            status: 'APPROVED',
-            actorId: chroId,
-            createdAt: new Date(assignedAt.getTime() + 3 * 3600 * 1000),
-          },
-        });
-        await creditXp({
-          userId: cfg.assignedToId,
-          taskId: task.id,
-          type: 'TASK_COMPLETION',
-          delta: computeXpForWeight(cfg.weightAdjustedFrom),
-          prevWeight: null,
-          newWeight: cfg.weightAdjustedFrom,
-          authorizedById: cfg.assignedById,
-          note: `Task ${taskNumber} completion XP credited`,
-          at: completedAt,
-        });
-        await prisma.taskWeightHistory.create({
-          data: {
-            taskWeightId: tw.id,
-            taskId: task.id,
-            action: 'CHRO_POST_MODIFIED',
-            category: cfg.category,
-            proposedWeight: cfg.proposedWeight,
-            approvedWeight: cfg.approvedWeight,
-            status: 'APPROVED',
-            actorId: chroId,
-            note: 'Post-completion scope upgrade.',
-            createdAt: new Date(completedAt.getTime() + 3 * 3600 * 1000),
-          },
-        });
-        await creditXp({
-          userId: cfg.assignedToId,
-          taskId: task.id,
-          type: 'TASK_WEIGHT_ADJUSTMENT',
-          delta: computeXpForWeight(cfg.approvedWeight - cfg.weightAdjustedFrom),
-          prevWeight: cfg.weightAdjustedFrom,
-          newWeight: cfg.approvedWeight,
-          authorizedById: chroId,
-          note: `Weight updated ${cfg.weightAdjustedFrom} -> ${cfg.approvedWeight}`,
-          at: new Date(completedAt.getTime() + 3 * 3600 * 1000),
-        });
-      } else {
-        await prisma.taskWeightHistory.create({
-          data: {
-            taskWeightId: tw.id,
-            taskId: task.id,
-            action: 'CHRO_APPROVED',
-            category: cfg.category,
-            proposedWeight: cfg.proposedWeight,
-            approvedWeight: cfg.approvedWeight,
-            status: 'APPROVED',
-            actorId: chroId,
-            createdAt: new Date(assignedAt.getTime() + 3 * 3600 * 1000),
-          },
-        });
-        await creditXp({
-          userId: cfg.assignedToId,
-          taskId: task.id,
-          type: 'TASK_COMPLETION',
-          delta: computeXpForWeight(cfg.approvedWeight),
-          prevWeight: null,
-          newWeight: cfg.approvedWeight,
-          authorizedById: chroId,
-          note: `Task ${taskNumber} completion XP credited`,
-          at: completedAt,
-        });
-      }
-    } else {
-      // Provisional XP credited immediately without waiting for CHRO confirmation
-      await creditXp({
-        userId: cfg.assignedToId,
-        taskId: task.id,
-        type: 'TASK_COMPLETION',
-        delta: computeXpForWeight(cfg.proposedWeight),
-        prevWeight: null,
-        newWeight: cfg.proposedWeight,
-        authorizedById: cfg.assignedById,
-        note: `Provisional completion XP (${cfg.proposedWeight} = ${computeXpForWeight(cfg.proposedWeight)} XP)`,
-        at: completedAt,
-      });
+    if (xpTxRows.length > 0) {
+      await prisma.xpTransaction.createMany({ data: xpTxRows });
     }
 
-    const execEntries = Object.entries(cfg.execAdjustments ?? {}) as Array<[ExecCode, number]>;
-    const hasExecAdj = execEntries.length > 0;
-    const pmWeight = hasExecAdj ? TASK_PM_SHARE_WITH_EXEC : 1;
-    const eachExecWeight = hasExecAdj ? round2(TASK_EXEC_POOL_SHARE / execEntries.length) : 0;
-
-    const components = [
-      {
-        component: 'PM' as const,
-        score: cfg.pmScore,
-        weight: pmWeight,
-        byId: cfg.assignedById,
-      },
-      ...execEntries.map(([comp, score]) => ({
-        component: comp,
-        score,
-        weight: eachExecWeight,
-        byId: execIdMap[comp],
-      })),
-    ];
-
-    const officialScore = hasExecAdj
-      ? round2(
-          cfg.pmScore * TASK_PM_SHARE_WITH_EXEC +
-            execEntries.reduce(
-              (acc, [, sc]) => acc + sc * (TASK_EXEC_POOL_SHARE / execEntries.length),
-              0,
-            ),
-        )
-      : round2(cfg.pmScore);
-
-    const summary = await prisma.taskSatisfactionSummary.create({
-      data: {
-        taskId: task.id,
-        employeeId: cfg.assignedToId,
-        projectId: cfg.projectId,
-        teamId: cfg.teamId,
-        evaluationPeriodId: cfg.period.id,
-        pmScore: cfg.pmScore,
-        officialScore,
-        status: 'AVAILABLE',
-        pmSubmittedById: cfg.assignedById,
-        pmSubmittedAt: completedAt,
-      },
-    });
-
-    for (const comp of components) {
-      await prisma.taskEvaluatorScore.create({
-        data: {
-          summaryId: summary.id,
-          taskId: task.id,
-          component: comp.component,
-          weight: comp.weight,
-          evaluatorId: comp.byId,
-          score: comp.score,
-          approvalStatus: 'APPROVED',
-          submittedAt: completedAt,
-          approvedById: comp.byId,
-          approvedAt: new Date(completedAt.getTime() + 5 * 3600 * 1000),
-        },
-      });
-    }
-
-    await prisma.kpiHistoryEntry.create({
-      data: {
-        userId: cfg.assignedToId,
-        evaluationPeriodId: cfg.period.id,
-        teamId: cfg.teamId,
-        taskId: task.id,
-        eventType: 'PM_EVALUATION_SUBMITTED',
-        previousScore: null,
-        updatedScore: officialScore,
-        pmScore: cfg.pmScore,
-        componentsSnapshot: Object.fromEntries(
-          components.map((c) => [
-            c.component,
-            { score: c.score, approvalStatus: 'APPROVED' },
-          ]),
+    for (const batch of chunkArray(Array.from(xpRunningBalance.entries()), 5)) {
+      await Promise.all(
+        batch.map(([uidStr, xp]) =>
+          prisma.user.update({
+            where: { id: BigInt(uidStr) },
+            data: { xpBalance: xp },
+          }),
         ),
-        reason: hasExecAdj
-          ? 'PM satisfaction submitted with executive score adjustment'
-          : 'PM completed satisfaction evaluation',
-        authorizedById: cfg.assignedById,
-        createdAt: completedAt,
-      },
-    });
-  };
-
-  // 5. Populate realistic weekly completed evaluated tasks across all 7 squads and 4 periods
-  for (let teamIdx = 0; teamIdx < TEAMS_AND_PROJECTS.length; teamIdx++) {
-    const spec = TEAMS_AND_PROJECTS[teamIdx];
-    const proj = projectBySlug.get(spec.projectSlug);
-    if (!proj || !proj.teamId) continue;
-
-    const pmId = idOf(spec.pmKey);
-    const titles = WORKSTREAM_TITLES[spec.projectSlug] ?? ['Deliver sprint feature'];
-
-    // Members complete evaluated tasks across Weeks -3, -2, -1, Current (with 3 intentional N/A cases)
-    for (let memIdx = 0; memIdx < spec.memberKeys.length; memIdx++) {
-      const mKey = spec.memberKeys[memIdx];
-      const memberId = idOf(mKey);
-
-      for (let weekIdx = 0; weekIdx < periods.length; weekIdx++) {
-        if (mKey === 'turja' && weekIdx === 1) continue; // Turja inactive Week -2
-        if (mKey === 'jihad' && weekIdx === 0) continue; // Jihad inactive Week -3
-        if (mKey === 'mostofa' && spec.projectSlug === 'unibazar' && weekIdx === 0) continue; // Partial squad N/A
-
-        const wt = WEIGHT_BY_INDEX[(teamIdx + memIdx + weekIdx) % WEIGHT_BY_INDEX.length];
-        const baseScore = 79 + ((teamIdx * 3 + memIdx * 5 + weekIdx * 2) % 17);
-        const isPostAdjustedExample =
-          mKey === 'sakib' && spec.projectSlug === 'quantum-ecom' && weekIdx === 1;
-        const isProvisionalWeight = weekIdx === 3 && memIdx % 2 === 1;
-
-        // Only a subset of tasks have optional C-level score adjustments (Rule #5)
-        let execAdjustments: Partial<Record<ExecCode, number>> | undefined;
-        if ((teamIdx + memIdx + weekIdx) % 5 === 0) {
-          execAdjustments = { CTO: clamp0To100(baseScore + 5) };
-        } else if (mKey === 'azmainur' && weekIdx === 2) {
-          execAdjustments = { CTO: clamp0To100(baseScore + 4), CHRO: clamp0To100(baseScore + 2) };
-        }
-
-        await createCompletedPerfTask({
-          title: `${titles[(memIdx + weekIdx) % titles.length]} (${periods[weekIdx].periodKey})`,
-          description: `Weekly sprint deliverable for ${spec.projectName} by ${userMetaByKey.get(mKey)?.fullName}.`,
-          projectId: proj.id,
-          teamId: proj.teamId,
-          assignedById: pmId,
-          assignedToId: memberId,
-          period: periods[weekIdx],
-          priority: wt.priority,
-          category: wt.category,
-          proposedWeight: isPostAdjustedExample ? 5 : wt.weight,
-          approvedWeight: isProvisionalWeight ? null : isPostAdjustedExample ? 7 : wt.weight,
-          weightStatus: isProvisionalWeight ? 'PENDING' : 'APPROVED',
-          weightAdjustedFrom: isPostAdjustedExample ? 5 : undefined,
-          pmScore: baseScore,
-          execAdjustments,
-          dayOffsetHours: 6 + memIdx * 4,
-        });
-      }
+      );
     }
 
-    // PM / CFO-as-PM evaluated deliverables (Week -2, Week -1, Current Week)
-    for (const weekIdx of [1, 2, 3]) {
-      const pmScore = 87 + ((teamIdx * 2 + weekIdx) % 9);
-      const isPendingWeight = weekIdx === 3;
-      await createCompletedPerfTask({
-        title: `${spec.projectName} Sprint Governance & Release Audit (${periods[weekIdx].periodKey})`,
-        description: `Architecture sign-off, blocker resolution, and weekly delivery review led by ${userMetaByKey.get(spec.pmKey)?.fullName}.`,
-        projectId: proj.id,
-        teamId: proj.teamId,
-        assignedById: pmId,
-        assignedToId: pmId,
-        period: periods[weekIdx],
-        priority: 'HIGH',
-        category: 'LARGE',
-        proposedWeight: 5,
-        approvedWeight: isPendingWeight ? null : 5,
-        weightStatus: isPendingWeight ? 'PENDING' : 'APPROVED',
-        pmScore,
-        execAdjustments: weekIdx === 2 ? { CTO: clamp0To100(pmScore + 3) } : undefined,
-        dayOffsetHours: 24,
-      });
+    // 6. Reconcile SquadWeeklyKpi and EmployeeWeeklyKpi across all users & periods (both active and previous teams)
+    const allUsersList = await prisma.user.findMany({
+      select: { id: true },
+    });
+    const allCompletedTasks = await prisma.task.findMany({
+      where: { status: 'COMPLETED' },
+      include: {
+        project: { select: { teamId: true } },
+        satisfactionSummary: true,
+      },
+    });
+    const allActiveMemberships = await prisma.teamMember.findMany({
+      where: { team: { status: 'ACTIVE' } },
+      select: { userId: true, teamId: true },
+    });
+    const allActiveManaged = await prisma.team.findMany({
+      where: { status: 'ACTIVE' },
+      select: { id: true, pmId: true },
+    });
+
+    const activeTeamsByUser = new Map<string, Set<string>>();
+    for (const m of allActiveMemberships) {
+      const k = m.userId.toString();
+      if (!activeTeamsByUser.has(k)) activeTeamsByUser.set(k, new Set());
+      activeTeamsByUser.get(k)!.add(m.teamId.toString());
     }
-  }
+    for (const t of allActiveManaged) {
+      const k = t.pmId.toString();
+      if (!activeTeamsByUser.has(k)) activeTeamsByUser.set(k, new Set());
+      activeTeamsByUser.get(k)!.add(t.id.toString());
+    }
 
-  // 6. Persist cached XP balances for every user
-  for (const [uidStr, xp] of xpRunningBalance.entries()) {
-    await prisma.user.update({
-      where: { id: BigInt(uidStr) },
-      data: { xpBalance: xp },
-    });
-  }
+    const squadKpiRows: Array<{
+      userId: bigint;
+      teamId: bigint;
+      evaluationPeriodId: bigint;
+      rawKpi: number | null;
+      status: string;
+      completedTaskCount: number;
+      evaluatedTaskCount: number;
+    }> = [];
+    const empKpiRows: Array<{
+      userId: bigint;
+      evaluationPeriodId: bigint;
+      preDeductionKpi: number | null;
+      deductionTotal: number;
+      finalKpi: number | null;
+      status: string;
+    }> = [];
 
-  // 7. Disciplinary deductions (2 realistic examples on AVAILABLE weeks)
-  const turjaId = idOf('turja');
-  const abedId = idOf('abed');
-  const disciplinarySeed = [
-    {
-      userId: turjaId,
-      period: pW1,
-      points: 6,
-      reason: 'Missed Friday release freeze handoff without advance notice.',
-    },
-    {
-      userId: abedId,
-      period: pW2,
-      points: 5,
-      reason: 'Unresolved staging PR review blockers delayed LawLens QA.',
-    },
-  ];
-  for (const d of disciplinarySeed) {
-    const rawTasks = await prisma.taskSatisfactionSummary.findMany({
-      where: { employeeId: d.userId, evaluationPeriodId: d.period.id, status: 'AVAILABLE' },
-      select: { officialScore: true },
-    });
-    const avg =
-      rawTasks.length > 0
-        ? round2(rawTasks.reduce((s, r) => s + (r.officialScore ?? 0), 0) / rawTasks.length)
-        : 85;
-    const updatedKpi = clamp0To100(round2(avg - d.points));
+    for (const u of allUsersList) {
+      const empId = u.id;
+      const empKey = empId.toString();
+      const baseTeamIds = activeTeamsByUser.get(empKey) ?? new Set<string>();
 
-    await prisma.disciplinaryAction.create({
-      data: {
-        userId: d.userId,
-        evaluationPeriodId: d.period.id,
-        deductionPoints: d.points,
-        reason: d.reason,
-        authorizedById: chroId,
-        previousKpi: avg,
-        updatedKpi,
-        createdAt: new Date(d.period.startAt.getTime() + 120 * 3600 * 1000),
-      },
-    });
-    await prisma.kpiHistoryEntry.create({
-      data: {
-        userId: d.userId,
-        evaluationPeriodId: d.period.id,
-        eventType: 'DISCIPLINARY_DEDUCTION',
-        previousScore: avg,
-        updatedScore: updatedKpi,
-        scoreDelta: -d.points,
-        reason: d.reason,
-        authorizedById: chroId,
-        createdAt: new Date(d.period.startAt.getTime() + 120 * 3600 * 1000),
-      },
-    });
-  }
-
-  // 8. Reconcile SquadWeeklyKpi and EmployeeWeeklyKpi across all 28 company users & all 4 periods
-  for (const spec of COMPANY_USERS) {
-    const empId = idOf(spec.key);
-    const [memberships, managed] = await Promise.all([
-      prisma.teamMember.findMany({
-        where: { userId: empId, team: { status: 'ACTIVE' } },
-        select: { teamId: true },
-      }),
-      prisma.team.findMany({
-        where: { pmId: empId, status: 'ACTIVE' },
-        select: { id: true },
-      }),
-    ]);
-    const userTeamIds = Array.from(
-      new Set([
-        ...memberships.map((m) => m.teamId.toString()),
-        ...managed.map((t) => t.id.toString()),
-      ]),
-    ).map((s) => BigInt(s));
-
-    for (const period of periods) {
-      const periodTasks = await prisma.task.findMany({
-        where: {
-          assignedToId: empId,
-          assignedPeriodId: period.id,
-          status: 'COMPLETED',
-        },
-        include: {
-          project: { select: { teamId: true } },
-          satisfactionSummary: true,
-        },
-      });
-
-      const squadScores: number[] = [];
-      let hasPendingSquad = false;
-      for (const tId of userTeamIds) {
-        const inSquad = periodTasks.filter((pt) => pt.project?.teamId === tId);
-        const evaluated = inSquad.filter(
-          (pt) =>
-            pt.satisfactionSummary?.status === 'AVAILABLE' &&
-            pt.satisfactionSummary.officialScore !== null,
+      for (const period of periods) {
+        const periodTasks = allCompletedTasks.filter(
+          (t) => t.assignedToId === empId && t.assignedPeriodId === period.id,
         );
-        let status: 'AVAILABLE' | 'PENDING' | 'N_A' = 'N_A';
-        let rawKpi: number | null = null;
-        if (inSquad.length > 0) {
-          if (evaluated.length === 0) {
-            status = 'PENDING';
-            hasPendingSquad = true;
-          } else {
-            status = 'AVAILABLE';
-            rawKpi = round2(
-              evaluated.reduce(
-                (s, pt) => s + (pt.satisfactionSummary!.officialScore ?? 0),
-                0,
-              ) / evaluated.length,
-            );
-            squadScores.push(rawKpi);
+        const periodTeamIds = new Set<string>(baseTeamIds);
+        for (const pt of periodTasks) {
+          if (pt.project?.teamId) {
+            periodTeamIds.add(pt.project.teamId.toString());
           }
         }
-        await prisma.squadWeeklyKpi.create({
-          data: {
-            userId: empId,
-            teamId: tId,
-            evaluationPeriodId: period.id,
-            rawKpi,
-            status,
-            completedTaskCount: inSquad.length,
-            evaluatedTaskCount: evaluated.length,
-          },
-        });
-      }
 
-      const preDeductionKpi =
-        squadScores.length > 0
-          ? round2(squadScores.reduce((a, b) => a + b, 0) / squadScores.length)
-          : null;
-      const overallStatus =
-        squadScores.length > 0
-          ? 'AVAILABLE'
-          : hasPendingSquad
-            ? 'PENDING'
-            : 'N_A';
+        const squadScores: number[] = [];
+        let hasPendingSquad = false;
+        for (const tIdStr of periodTeamIds) {
+          const tId = BigInt(tIdStr);
+          const inSquad = periodTasks.filter((pt) => pt.project?.teamId === tId);
+          const evaluated = inSquad.filter(
+            (pt) =>
+              pt.satisfactionSummary?.status === 'AVAILABLE' &&
+              pt.satisfactionSummary.officialScore !== null,
+          );
+          let status: 'AVAILABLE' | 'PENDING' | 'N_A' = 'N_A';
+          let rawKpi: number | null = null;
+          if (inSquad.length > 0) {
+            if (evaluated.length === 0) {
+              status = 'PENDING';
+              hasPendingSquad = true;
+            } else {
+              status = 'AVAILABLE';
+              rawKpi = round2(
+                evaluated.reduce(
+                  (s, pt) => s + (pt.satisfactionSummary!.officialScore ?? 0),
+                  0,
+                ) / evaluated.length,
+              );
+              squadScores.push(rawKpi);
+            }
+          }
+          if (status !== 'N_A' || baseTeamIds.has(tIdStr)) {
+            squadKpiRows.push({
+              userId: empId,
+              teamId: tId,
+              evaluationPeriodId: period.id,
+              rawKpi,
+              status,
+              completedTaskCount: inSquad.length,
+              evaluatedTaskCount: evaluated.length,
+            });
+          }
+        }
 
-      const dedAgg = await prisma.disciplinaryAction.aggregate({
-        where: { userId: empId, evaluationPeriodId: period.id },
-        _sum: { deductionPoints: true },
-      });
-      const dedTotal =
-        overallStatus === 'AVAILABLE'
-          ? round2(dedAgg._sum.deductionPoints ?? 0)
-          : 0;
-      const finalKpi =
-        overallStatus === 'AVAILABLE' && preDeductionKpi !== null
-          ? clamp0To100(round2(preDeductionKpi - dedTotal))
-          : null;
+        const preDeductionKpi =
+          squadScores.length > 0
+            ? round2(squadScores.reduce((a, b) => a + b, 0) / squadScores.length)
+            : null;
+        const overallStatus =
+          squadScores.length > 0
+            ? 'AVAILABLE'
+            : hasPendingSquad
+              ? 'PENDING'
+              : 'N_A';
 
-      await prisma.employeeWeeklyKpi.create({
-        data: {
+        empKpiRows.push({
           userId: empId,
           evaluationPeriodId: period.id,
           preDeductionKpi,
-          deductionTotal: dedTotal,
-          finalKpi,
+          deductionTotal: 0,
+          finalKpi: preDeductionKpi,
           status: overallStatus,
-        },
-      });
-    }
-  }
-
-  // 9. Executive Weekly Evaluations (25% each for CTO, CFO, CHRO, CPO; CEO only optional override)
-  const execTargets: Array<{
-    targetKey: ExecCode;
-    targetId: bigint;
-    scoresByWeek: number[];
-    note: string;
-  }> = [
-    {
-      targetKey: 'CTO',
-      targetId: ctoId,
-      scoresByWeek: [88, 91, 93, 92],
-      note: 'Consistent platform scalability, architecture reviews, and release uptime.',
-    },
-    {
-      targetKey: 'CFO',
-      targetId: cfoId,
-      scoresByWeek: [86, 89, 90, 91],
-      note: 'Strong cloud budget discipline alongside direct Team Boron PM delivery.',
-    },
-    {
-      targetKey: 'CHRO',
-      targetId: chroId,
-      scoresByWeek: [90, 92, 94, 93],
-      note: 'Fair weight calibrations and high squad morale across all 7 teams.',
-    },
-    {
-      targetKey: 'CPO',
-      targetId: cpoId,
-      scoresByWeek: [87, 89, 91, 90],
-      note: 'Sharp roadmap prioritization and hands-on TraverseBD squad contribution.',
-    },
-  ];
-
-  const execRows: Array<{
-    targetUserId: bigint;
-    periodId: bigint;
-    component: 'CEO' | ExecCode;
-    evaluatorId: bigint;
-    score: number;
-    note: string;
-  }> = [];
-
-  for (let weekIdx = 0; weekIdx < periods.length; weekIdx++) {
-    const p = periods[weekIdx];
-    for (const target of execTargets) {
-      const base = target.scoresByWeek[weekIdx];
-      // CEO optionally overrides only 1 executive (CTO in W-1) as a demo of CEO 60% override
-      if (weekIdx === 2 && target.targetKey === 'CTO') {
-        execRows.push({
-          targetUserId: target.targetId,
-          periodId: p.id,
-          component: 'CEO',
-          evaluatorId: ceoUser.id,
-          score: 96,
-          note: 'CEO override boost for zero-downtime infra rollout.',
-        });
-      }
-      for (const peerKey of ['CTO', 'CFO', 'CHRO', 'CPO'] as const) {
-        if (weekIdx === 3 && peerKey === 'CFO') continue;
-        execRows.push({
-          targetUserId: target.targetId,
-          periodId: p.id,
-          component: peerKey,
-          evaluatorId: execIdMap[peerKey],
-          score: clamp0To100(base - ((weekIdx + peerKey.length) % 4) + 1),
-          note: `${peerKey} weekly 25% peer evaluation.`,
         });
       }
     }
+
+    if (squadKpiRows.length > 0) {
+      await prisma.squadWeeklyKpi.createMany({ data: squadKpiRows });
+    }
+    if (empKpiRows.length > 0) {
+      await prisma.employeeWeeklyKpi.createMany({ data: empKpiRows });
+    }
+
+    console.log(
+      `Seeded Excel Performance & Team Tasks: ${createdTasks.length} tasks across 14 teams (7 active + 7 archived), ${xpTxRows.length} XP transactions, ${kpiHistoryRows.length} evaluations.`,
+    );
   }
 
-  for (const er of execRows) {
-    await prisma.executiveWeeklyEvaluation.create({
-      data: {
-        targetUserId: er.targetUserId,
-        evaluationPeriodId: er.periodId,
-        component: er.component,
-        weight: EXECUTIVE_EVAL_WEIGHTS[er.component],
-        evaluatorId: er.evaluatorId,
-        score: er.score,
-        note: er.note,
+  // 7. Keep Executive Weekly Evaluations seeded if missing
+  if ((await prisma.executiveWeeklyEvaluation.count()) === 0) {
+    const execIdMap: Record<ExecCode, bigint> = {
+      CTO: ctoId,
+      CPO: cpoId,
+      CFO: cfoId,
+      CHRO: chroId,
+    };
+    const execTargets: Array<{
+      targetKey: ExecCode;
+      targetId: bigint;
+      scoresByWeek: number[];
+      note: string;
+    }> = [
+      {
+        targetKey: 'CTO',
+        targetId: ctoId,
+        scoresByWeek: [88, 91, 93, 92, 92],
+        note: 'Consistent platform scalability, architecture reviews, and release uptime.',
       },
-    });
-  }
+      {
+        targetKey: 'CFO',
+        targetId: cfoId,
+        scoresByWeek: [86, 89, 90, 91, 91],
+        note: 'Strong cloud budget discipline alongside direct Team Boron PM delivery.',
+      },
+      {
+        targetKey: 'CHRO',
+        targetId: chroId,
+        scoresByWeek: [90, 92, 94, 93, 93],
+        note: 'Fair weight calibrations and high squad morale across all 7 teams.',
+      },
+      {
+        targetKey: 'CPO',
+        targetId: cpoId,
+        scoresByWeek: [87, 89, 91, 90, 90],
+        note: 'Sharp roadmap prioritization and hands-on TraverseBD squad contribution.',
+      },
+    ];
 
-  console.log(
-    `Seeded full Pointfex dataset: 29 users (including CEO), 7 teams, 7 projects, ${taskCounter - 1001} tasks, 4 weekly periods, XP ledger & KPIs.`,
-  );
+    const execRows: Array<{
+      targetUserId: bigint;
+      evaluationPeriodId: bigint;
+      component: 'CEO' | ExecCode;
+      weight: number;
+      evaluatorId: bigint;
+      score: number;
+      note: string;
+    }> = [];
+
+    for (let weekIdx = 0; weekIdx < periods.length; weekIdx++) {
+      const p = periods[weekIdx];
+      for (const target of execTargets) {
+        const base = target.scoresByWeek[weekIdx] ?? 90;
+        for (const peerKey of ['CTO', 'CFO', 'CHRO', 'CPO'] as const) {
+          execRows.push({
+            targetUserId: target.targetId,
+            evaluationPeriodId: p.id,
+            component: peerKey,
+            weight: EXECUTIVE_EVAL_WEIGHTS[peerKey],
+            evaluatorId: execIdMap[peerKey],
+            score: clamp0To100(base - ((weekIdx + peerKey.length) % 4) + 1),
+            note: `${peerKey} weekly 25% peer evaluation.`,
+          });
+        }
+      }
+    }
+    await prisma.executiveWeeklyEvaluation.createMany({ data: execRows });
+  }
 }

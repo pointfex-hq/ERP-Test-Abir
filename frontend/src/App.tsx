@@ -18,8 +18,7 @@ import { TaskDetailsPage } from './pages/TaskDetailsPage';
 import { PerformancePage } from './pages/PerformancePage';
 import { PerformanceDetailsPage } from './pages/PerformanceDetailsPage';
 import { FinancePage } from './pages/FinancePage';
-import { PERMISSIONS } from './types';
-import { hasAnyPermission, hasPermission } from './utils/permissions';
+import { OverviewPage } from './pages/OverviewPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -46,46 +45,6 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   return <>{children}</>;
 };
 
-const DefaultLandingRedirect: React.FC = () => {
-  const { user } = useAuth();
-  if (hasPermission(user, PERMISSIONS.PEOPLE_VIEW)) {
-    return <Navigate to="/people" replace />;
-  }
-  if (
-    hasAnyPermission(user, [
-      PERMISSIONS.ROLES_VIEW,
-      PERMISSIONS.PERMISSIONS_VIEW,
-    ])
-  ) {
-    return <Navigate to="/roles-permissions" replace />;
-  }
-  if (hasPermission(user, PERMISSIONS.AUDIT_LOGS_VIEW)) {
-    return <Navigate to="/audit-logs" replace />;
-  }
-  if (hasPermission(user, PERMISSIONS.TEAMS_VIEW)) {
-    return <Navigate to="/teams" replace />;
-  }
-  if (hasPermission(user, PERMISSIONS.PROJECTS_VIEW)) {
-    return <Navigate to="/projects" replace />;
-  }
-  if (hasPermission(user, PERMISSIONS.TASKS_VIEW)) {
-    return <Navigate to="/tasks" replace />;
-  }
-  if (
-    hasAnyPermission(user, [
-      PERMISSIONS.PERFORMANCE_VIEW_OWN,
-      PERMISSIONS.PERFORMANCE_VIEW_TEAM,
-      PERMISSIONS.PERFORMANCE_VIEW_ALL,
-    ])
-  ) {
-    return <Navigate to="/performance" replace />;
-  }
-  if (hasPermission(user, PERMISSIONS.FINANCE_VIEW_WALLET)) {
-    return <Navigate to="/finance" replace />;
-  }
-  return <Navigate to="/settings" replace />;
-};
-
 export const App: React.FC = () => {
   return (
     <AuthProvider>
@@ -110,7 +69,8 @@ export const App: React.FC = () => {
                 </ProtectedRoute>
               }
             >
-              <Route index element={<DefaultLandingRedirect />} />
+              <Route index element={<Navigate to="/overview" replace />} />
+              <Route path="overview" element={<OverviewPage />} />
               <Route path="people" element={<PeoplePage />} />
               <Route
                 path="roles-permissions"
@@ -132,7 +92,7 @@ export const App: React.FC = () => {
               <Route path="finance" element={<FinancePage />} />
             </Route>
 
-            <Route path="*" element={<DefaultLandingRedirect />} />
+            <Route path="*" element={<Navigate to="/overview" replace />} />
           </Routes>
         </BrowserRouter>
       </ThemeProvider>

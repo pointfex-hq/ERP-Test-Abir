@@ -57,9 +57,16 @@ export async function seedPointfexFinanceData(
 ) {
   const existingCap = await prisma.capitalRequest.count();
   const existingTx = await prisma.financeTransaction.count();
-  if (existingCap > 0 || existingTx > 0) {
-    return;
+  if (existingCap === 0 && existingTx === 0) {
+    await seedInitialFinanceDemoData(prisma, ceoEmail);
   }
+  await backfillMissingFinanceDemoData(prisma, ceoEmail);
+}
+
+async function seedInitialFinanceDemoData(
+  prisma: PrismaClient,
+  ceoEmail: string,
+) {
 
   const ceo = await prisma.user.findUnique({
     where: { email: ceoEmail },
@@ -783,4 +790,625 @@ export async function seedPointfexFinanceData(
   console.log(
     `Seeded Pointfex Finance data: CAP-1 (৳${initialCapital.toLocaleString()}) + ${teams.length} project budgets + completed & pending payrolls.`,
   );
+}
+
+async function createCompletedTeamPayrollRun(params: {
+  prisma: PrismaClient;
+  team: {
+    id: bigint;
+    name: string;
+    pmId: bigint;
+    pm: { id: bigint; fullName: string; role: { name: string } };
+    members: Array<{ user: { id: bigint; fullName: string; role: { name: string } } }>;
+  };
+  project: { id: bigint; name: string } | null;
+  allocationId: bigint;
+  allocatedAmount: number;
+  initialSpentAmount: number;
+  period: { id: bigint; label: string };
+  salaryByRole: Map<string, number>;
+  settings: {
+    defaultWeeklyBaseSalary: number;
+    kpiBonusThreshold: number;
+    kpiBonusRatePerPoint: number;
+    maxBonusPercent: number | null;
+    maxBonusAmount: number | null;
+    kpiPenaltyThreshold: number;
+    kpiPenaltyRatePerPoint: number;
+    maxPenaltyPercent: number | null;
+    maxPenaltyAmount: number | null;
+  };
+  paidAt: Date;
+}) {
+  const { prisma, team, project, allocationId, allocatedAmount, initialSpentAmount, period, salaryByRole, settings, paidAt } =
+    params;
+
+  const rosterMap = new Map<string, { id: bigint; fullName: string; roleName: string }>();
+  rosterMap.set(team.pm.id.toString(), {
+    id: team.pm.id,
+    fullName: team.pm.fullName,
+    roleName: team.pm.role.name,
+  });
+  for (const m of team.members) {
+    if (!rosterMap.has(m.user.id.toString())) {
+      rosterMap.set(m.user.id.toString(), {
+        id: m.user.id,
+        fullName: m.user.fullName,
+        roleName: m.user.role.name,
+      });
+    }
+  }
+  const roster = Array.from(rosterMap.values());
+
+  const weeklyKpis = await prisma.employeeWeeklyKpi.findMany({
+    where: {
+      userId: { in: roster.map((r) => r.id) },
+      evaluationPeriodId: period.id,
+    },
+  });
+  const kpiByUid = new Map(weeklyKpis.map((k) => [k.userId.toString(), k]));
+
+  const itemRows: Array<{
+    userId: bigint;
+    fullName: string;
+    roleName: string;
+    baseSalary: number;
+    kpiScore: number | null;
+    kpiStatus: string;
+    kpiBonusAmount: number;
+    kpiPenaltyAmount: number;
+    netEarnings: number;
+  }> = [];
+
+  for (const r of roster) {
+    const ov = await prisma.employeeSalaryOverride.findUnique({
+      where: { userId: r.id },
+    });
+    const baseSalary = ov
+      ? roundBdt(ov.weeklyBaseSalary)
+      : salaryByRole.get(r.roleName) ??
+        DEFAULT_ROLE_WEEKLY_SALARIES[r.roleName] ??
+        settings.defaultWeeklyBaseSalary;
+    const kpi = kpiByUid.get(r.id.toString());
+    const kpiScore = kpi?.finalKpi ?? 80;
+    const kpiStatus = kpi?.status ?? 'AVAILABLE';
+    const policy: ResolvedCompensationPolicy = {
+      roleName: r.roleName,
+      baseSalary,
+      isOverride: Boolean(ov),
+      kpiBonusThreshold: settings.kpiBonusThreshold,
+      kpiBonusRatePerPoint: settings.kpiBonusRatePerPoint,
+      maxBonusPercent: settings.maxBonusPercent,
+      maxBonusAmount: settings.maxBonusAmount,
+      kpiPenaltyThreshold: settings.kpiPenaltyThreshold,
+      kpiPenaltyRatePerPoint: settings.kpiPenaltyRatePerPoint,
+      maxPenaltyPercent: settings.maxPenaltyPercent,
+      maxPenaltyAmount: settings.maxPenaltyAmount,
+    };
+    const { kpiBonusAmount, kpiPenaltyAmount } = computeSeedKpiBonusPenalty(
+      baseSalary,
+      kpiScore,
+      kpiStatus,
+      policy,
+    );
+    const netEarnings = roundBdt(
+      Math.max(0, baseSalary + kpiBonusAmount - kpiPenaltyAmount),
+    );
+    itemRows.push({
+      userId: r.id,
+      fullName: r.fullName,
+      roleName: r.roleName,
+      baseSalary,
+      kpiScore,
+      kpiStatus,
+      kpiBonusAmount,
+      kpiPenaltyAmount,
+      netEarnings,
+    });
+  }
+
+  const totalBase = roundBdt(itemRows.reduce((s, x) => s + x.baseSalary, 0));
+  const totalBonus = roundBdt(itemRows.reduce((s, x) => s + x.kpiBonusAmount, 0));
+  const totalPenalty = roundBdt(itemRows.reduce((s, x) => s + x.kpiPenaltyAmount, 0));
+  const totalNet = roundBdt(itemRows.reduce((s, x) => s + x.netEarnings, 0));
+
+  const run = await prisma.payrollRun.create({
+    data: {
+      teamId: team.id,
+      projectId: project?.id ?? null,
+      budgetAllocationId: allocationId,
+      evaluationPeriodId: period.id,
+      roundLabel: period.label,
+      status: 'COMPLETED',
+      totalBaseSalary: totalBase,
+      totalKpiBonus: totalBonus,
+      totalManualBonus: 0,
+      totalKpiPenalty: totalPenalty,
+      totalManualPenalty: 0,
+      totalNetPayout: totalNet,
+      preparedById: team.pmId,
+      approvedById: team.pmId,
+      approvedAt: paidAt,
+      processedById: team.pmId,
+      processedAt: paidAt,
+    },
+  });
+
+  const projName = project?.name ?? team.name;
+  for (const row of itemRows) {
+    const pi = await prisma.payrollItem.create({
+      data: {
+        payrollRunId: run.id,
+        userId: row.userId,
+        teamId: team.id,
+        evaluationPeriodId: period.id,
+        budgetAllocationId: allocationId,
+        roleNameSnapshot: row.roleName,
+        baseSalarySnapshot: row.baseSalary,
+        kpiScoreSnapshot: row.kpiScore,
+        squadKpiScore: row.kpiScore,
+        kpiStatusSnapshot: row.kpiStatus,
+        kpiBonusAmount: row.kpiBonusAmount,
+        kpiPenaltyAmount: row.kpiPenaltyAmount,
+        manualBonusAmount: 0,
+        manualPenaltyAmount: 0,
+        netEarnings: row.netEarnings,
+        status: 'PAID',
+        paidAt,
+        paidById: team.pmId,
+      },
+    });
+
+    const prevComm = await prisma.developerBudgetCommitment.findUnique({
+      where: {
+        budgetAllocationId_userId: {
+          budgetAllocationId: allocationId,
+          userId: row.userId,
+        },
+      },
+    });
+    await prisma.developerBudgetCommitment.upsert({
+      where: {
+        budgetAllocationId_userId: {
+          budgetAllocationId: allocationId,
+          userId: row.userId,
+        },
+      },
+      update: {
+        paidAmount: roundBdt((prevComm?.paidAmount ?? 0) + row.netEarnings),
+        committedAmount: roundBdt(
+          Math.max(
+            prevComm?.committedAmount ?? 0,
+            (prevComm?.paidAmount ?? 0) + row.netEarnings,
+          ),
+        ),
+      },
+      create: {
+        budgetAllocationId: allocationId,
+        userId: row.userId,
+        committedAmount: row.netEarnings,
+        paidAmount: row.netEarnings,
+        updatedById: team.pmId,
+      },
+    });
+
+    await prisma.employeeWallet.upsert({
+      where: { userId: row.userId },
+      update: {
+        balance: { increment: row.netEarnings },
+        totalSalaryReceived: { increment: row.baseSalary },
+        totalBonusesReceived: { increment: row.kpiBonusAmount },
+        totalPenaltiesDeducted: { increment: row.kpiPenaltyAmount },
+        totalEarnings: {
+          increment: roundBdt(row.baseSalary + row.kpiBonusAmount),
+        },
+      },
+      create: {
+        userId: row.userId,
+        balance: row.netEarnings,
+        totalSalaryReceived: row.baseSalary,
+        totalBonusesReceived: row.kpiBonusAmount,
+        totalPenaltiesDeducted: row.kpiPenaltyAmount,
+        totalEarnings: roundBdt(row.baseSalary + row.kpiBonusAmount),
+      },
+    });
+
+    await prisma.financeTransaction.create({
+      data: {
+        txReference: generateTxReference('PAY'),
+        txType: 'SALARY',
+        direction: 'CREDIT',
+        amount: row.baseSalary,
+        sourceAccount: `Project Budget: ${projName}`,
+        destinationAccount: `Employee Wallet: ${row.fullName}`,
+        teamId: team.id,
+        projectId: project?.id ?? null,
+        employeeId: row.userId,
+        evaluationPeriodId: period.id,
+        budgetAllocationId: allocationId,
+        payrollItemId: pi.id,
+        status: 'COMPLETED',
+        description: `Weekly salary (${period.label}) from ${projName}`,
+        initiatedById: team.pmId,
+        approvedById: team.pmId,
+        createdAt: paidAt,
+      },
+    });
+
+    if (row.kpiBonusAmount > 0) {
+      await prisma.financeTransaction.create({
+        data: {
+          txReference: generateTxReference('BON'),
+          txType: 'KPI_BONUS',
+          direction: 'CREDIT',
+          amount: row.kpiBonusAmount,
+          sourceAccount: `Project Budget: ${projName}`,
+          destinationAccount: `Employee Wallet: ${row.fullName}`,
+          teamId: team.id,
+          projectId: project?.id ?? null,
+          employeeId: row.userId,
+          evaluationPeriodId: period.id,
+          budgetAllocationId: allocationId,
+          payrollItemId: pi.id,
+          status: 'COMPLETED',
+          description: `KPI bonus (KPI ${row.kpiScore ?? '—'}) for ${period.label}`,
+          initiatedById: team.pmId,
+          approvedById: team.pmId,
+          createdAt: paidAt,
+        },
+      });
+    }
+
+    if (row.kpiPenaltyAmount > 0) {
+      await prisma.financeTransaction.create({
+        data: {
+          txReference: generateTxReference('PEN'),
+          txType: 'KPI_PENALTY',
+          direction: 'DEBIT',
+          amount: row.kpiPenaltyAmount,
+          sourceAccount: `Employee Wallet: ${row.fullName}`,
+          destinationAccount: `Project Budget: ${projName}`,
+          teamId: team.id,
+          projectId: project?.id ?? null,
+          employeeId: row.userId,
+          evaluationPeriodId: period.id,
+          budgetAllocationId: allocationId,
+          payrollItemId: pi.id,
+          status: 'COMPLETED',
+          description: `KPI penalty (KPI ${row.kpiScore ?? '—'}) for ${period.label}`,
+          initiatedById: team.pmId,
+          approvedById: team.pmId,
+          createdAt: paidAt,
+        },
+      });
+    }
+  }
+
+  await prisma.budgetAllocation.update({
+    where: { id: allocationId },
+    data: { spentAmount: roundBdt(initialSpentAmount + totalNet) },
+  });
+
+  await prisma.budgetAdjustmentHistory.create({
+    data: {
+      budgetAllocationId: allocationId,
+      actionType: 'PAYROLL_RELEASE',
+      amountDelta: -totalNet,
+      previousAllocated: allocatedAmount,
+      newAllocated: allocatedAmount,
+      previousSpent: initialSpentAmount,
+      newSpent: roundBdt(initialSpentAmount + totalNet),
+      reason: `Weekly payroll completed for ${team.name} (${period.label})`,
+      actorId: team.pmId,
+      createdAt: paidAt,
+    },
+  });
+
+  return { totalBase, totalBonus, totalPenalty };
+}
+
+/**
+ * Preserves existing Finance demo records while filling in commitments,
+ * budgets, and completed payroll runs for any active or previous team/project/dev
+ * that does not yet have finance history.
+ */
+async function backfillMissingFinanceDemoData(
+  prisma: PrismaClient,
+  ceoEmail: string,
+) {
+  const ceo = await prisma.user.findUnique({
+    where: { email: ceoEmail },
+    include: { role: true },
+  });
+  const cfo = await prisma.user.findFirst({
+    where: { role: { name: 'CFO' }, status: 'ACTIVE' },
+    include: { role: true },
+  });
+  const settings = await prisma.financeSettings.findFirst();
+  const fund = await prisma.companyFund.findFirst({ orderBy: { id: 'asc' } });
+  if (!ceo || !cfo || !settings || !fund) return;
+
+  const roleRules = await prisma.roleCompensationRule.findMany({
+    include: { role: true },
+  });
+  const salaryByRole = new Map(
+    roleRules.map((rr) => [rr.role.name, roundBdt(rr.weeklyBaseSalary)]),
+  );
+
+  const periods = await prisma.evaluationPeriod.findMany({
+    orderBy: { startAt: 'asc' },
+  });
+  const activePayrollPeriod =
+    periods.find((p) => p.periodKey === '2026-11-18') ??
+    periods[Math.max(0, periods.length - 2)] ??
+    periods[0];
+  const prevTeamPayrollPeriod =
+    periods.find((p) => p.periodKey === '2026-11-11') ??
+    periods[0];
+  if (!activePayrollPeriod || !prevTeamPayrollPeriod) return;
+
+  let addedSalary = 0;
+  let addedBonus = 0;
+  let addedPenalty = 0;
+
+  // 1. Backfill missing commitments & payrolls on ACTIVE teams (e.g. Helium, Lithium, Beryllium, Carbon)
+  const activeTeams = await prisma.team.findMany({
+    where: { status: 'ACTIVE' },
+    orderBy: { name: 'asc' },
+    include: {
+      pm: { include: { role: true } },
+      members: {
+        include: { user: { include: { role: true } } },
+        orderBy: { joinedAt: 'asc' },
+      },
+      projects: {
+        where: { status: 'ACTIVE' },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+      },
+      budgetAllocations: {
+        where: { status: 'ACTIVE' },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+      },
+    },
+  });
+
+  let backfilledActiveTeams = 0;
+  for (const t of activeTeams) {
+    const alloc = t.budgetAllocations[0];
+    if (!alloc) continue;
+    const project = t.projects[0] ?? null;
+
+    const existingCommitCount = await prisma.developerBudgetCommitment.count({
+      where: { budgetAllocationId: alloc.id },
+    });
+    if (existingCommitCount === 0) {
+      await prisma.developerBudgetCommitment.create({
+        data: {
+          budgetAllocationId: alloc.id,
+          userId: t.pmId,
+          committedAmount: 10000,
+          paidAmount: 0,
+          note: 'PM sprint oversight commitment',
+          updatedById: t.pmId,
+        },
+      });
+      for (const m of t.members) {
+        if (m.userId === t.pmId) continue;
+        await prisma.developerBudgetCommitment.create({
+          data: {
+            budgetAllocationId: alloc.id,
+            userId: m.userId,
+            committedAmount: 8000,
+            paidAmount: 0,
+            note: 'Sprint delivery developer allocation',
+            updatedById: t.pmId,
+          },
+        });
+      }
+    }
+
+    const existingRunCount = await prisma.payrollRun.count({
+      where: { teamId: t.id },
+    });
+    if (existingRunCount === 0) {
+      const totals = await createCompletedTeamPayrollRun({
+        prisma,
+        team: t,
+        project,
+        allocationId: alloc.id,
+        allocatedAmount: alloc.allocatedAmount,
+        initialSpentAmount: alloc.spentAmount,
+        period: activePayrollPeriod,
+        salaryByRole,
+        settings,
+        paidAt: new Date('2026-11-25T15:00:00Z'),
+      });
+      addedSalary += totals.totalBase;
+      addedBonus += totals.totalBonus;
+      addedPenalty += totals.totalPenalty;
+      backfilledActiveTeams++;
+    }
+  }
+
+  // 2. Backfill historical CLOSED budgets & completed payrolls on DISSOLVED previous teams
+  const dissolvedTeams = await prisma.team.findMany({
+    where: { status: 'DISSOLVED' },
+    orderBy: { name: 'asc' },
+    include: {
+      pm: { include: { role: true } },
+      members: {
+        include: { user: { include: { role: true } } },
+        orderBy: { joinedAt: 'asc' },
+      },
+      projects: {
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+      },
+      budgetAllocations: {
+        take: 1,
+      },
+    },
+  });
+
+  const missingPrevTeams = dissolvedTeams.filter(
+    (t) => t.budgetAllocations.length === 0 && t.projects.length > 0,
+  );
+  if (missingPrevTeams.length > 0) {
+    const perProjectBudget = 35000;
+    const totalHistoricalCapital = roundBdt(
+      missingPrevTeams.length * perProjectBudget,
+    );
+    const histAt = new Date('2026-11-04T10:00:00Z');
+
+    await prisma.capitalRequest.create({
+      data: {
+        requestType: 'INITIAL',
+        amount: totalHistoricalCapital,
+        reason: 'Previous Sprint Operating Capital (Archived Projects)',
+        description: `Covers ${missingPrevTeams.length} completed previous sprint teams & archived projects.`,
+        status: 'APPROVED',
+        requestedById: cfo.id,
+        reviewedById: ceo.id,
+        reviewNote: 'Historical sprint budget reconciled for archived teams.',
+        reviewedAt: histAt,
+        createdAt: histAt,
+      },
+    });
+
+    await prisma.financeTransaction.create({
+      data: {
+        txReference: generateTxReference('CAP'),
+        txType: 'CAPITAL_DEPOSIT',
+        direction: 'CREDIT',
+        amount: totalHistoricalCapital,
+        sourceAccount: `CEO Capital Reserve (${ceo.fullName})`,
+        destinationAccount: 'Company Fund',
+        status: 'COMPLETED',
+        description:
+          'Historical operating capital deposit for previous completed squads',
+        initiatedById: cfo.id,
+        approvedById: ceo.id,
+        createdAt: histAt,
+      },
+    });
+
+    await prisma.companyFund.update({
+      where: { id: fund.id },
+      data: {
+        totalCapitalReceived: { increment: totalHistoricalCapital },
+      },
+    });
+
+    for (const t of missingPrevTeams) {
+      const project = t.projects[0];
+      const alloc = await prisma.budgetAllocation.create({
+        data: {
+          teamId: t.id,
+          projectId: project.id,
+          evaluationPeriodId: prevTeamPayrollPeriod.id,
+          roundLabel: 'Previous Sprint Closed Budget',
+          allocatedAmount: perProjectBudget,
+          spentAmount: 0,
+          status: 'CLOSED',
+          note: `Historical closed project budget for archived project ${project.name}`,
+          createdById: cfo.id,
+          createdAt: histAt,
+        },
+      });
+
+      await prisma.budgetAdjustmentHistory.create({
+        data: {
+          budgetAllocationId: alloc.id,
+          actionType: 'INITIAL_ALLOCATION',
+          amountDelta: perProjectBudget,
+          previousAllocated: 0,
+          newAllocated: perProjectBudget,
+          previousSpent: 0,
+          newSpent: 0,
+          reason: `Historical sprint budget authorized for ${project.name}`,
+          actorId: cfo.id,
+          createdAt: histAt,
+        },
+      });
+
+      await prisma.financeTransaction.create({
+        data: {
+          txReference: generateTxReference('BDG'),
+          txType: 'PROJECT_BUDGET_ALLOCATION',
+          direction: 'CREDIT',
+          amount: perProjectBudget,
+          sourceAccount: 'Company Fund',
+          destinationAccount: `Project Budget: ${project.name} (${t.name})`,
+          teamId: t.id,
+          projectId: project.id,
+          evaluationPeriodId: prevTeamPayrollPeriod.id,
+          budgetAllocationId: alloc.id,
+          status: 'COMPLETED',
+          description: `Historical project budget allocation for ${project.name}`,
+          initiatedById: cfo.id,
+          approvedById: cfo.id,
+          createdAt: histAt,
+        },
+      });
+
+      await prisma.developerBudgetCommitment.create({
+        data: {
+          budgetAllocationId: alloc.id,
+          userId: t.pmId,
+          committedAmount: 6000,
+          paidAmount: 0,
+          note: 'Previous sprint PM oversight commitment',
+          updatedById: t.pmId,
+        },
+      });
+      for (const m of t.members) {
+        if (m.userId === t.pmId) continue;
+        await prisma.developerBudgetCommitment.create({
+          data: {
+            budgetAllocationId: alloc.id,
+            userId: m.userId,
+            committedAmount: 5000,
+            paidAmount: 0,
+            note: 'Previous sprint developer commitment',
+            updatedById: t.pmId,
+          },
+        });
+      }
+
+      const totals = await createCompletedTeamPayrollRun({
+        prisma,
+        team: t,
+        project,
+        allocationId: alloc.id,
+        allocatedAmount: perProjectBudget,
+        initialSpentAmount: 0,
+        period: prevTeamPayrollPeriod,
+        salaryByRole,
+        settings,
+        paidAt: new Date('2026-11-18T11:30:00Z'),
+      });
+      addedSalary += totals.totalBase;
+      addedBonus += totals.totalBonus;
+      addedPenalty += totals.totalPenalty;
+    }
+  }
+
+  if (addedSalary > 0 || addedBonus > 0 || addedPenalty > 0) {
+    await prisma.companyFund.update({
+      where: { id: fund.id },
+      data: {
+        totalSalaryPaid: { increment: roundBdt(addedSalary) },
+        totalBonusPaid: { increment: roundBdt(addedBonus) },
+        totalPenaltyDeducted: { increment: roundBdt(addedPenalty) },
+      },
+    });
+  }
+
+  if (backfilledActiveTeams > 0 || missingPrevTeams.length > 0) {
+    console.log(
+      `Backfilled missing Finance demo data: ${backfilledActiveTeams} active teams + ${missingPrevTeams.length} previous dissolved teams.`,
+    );
+  }
 }
