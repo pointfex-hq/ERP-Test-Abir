@@ -1,6 +1,6 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import type { Express, Request, Response } from 'express';
+import type { Express, NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
 import { getEnvConfig } from './config/env.config';
@@ -34,6 +34,18 @@ async function bootstrap() {
   app.useGlobalFilters(new GlobalExceptionFilter());
 
   const httpAdapter = app.getHttpAdapter().getInstance() as Express;
+  httpAdapter.set('etag', false);
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/api')) {
+      res.setHeader(
+        'Cache-Control',
+        'no-store, no-cache, must-revalidate, private',
+      );
+      res.setHeader('Pragma', 'no-cache');
+    }
+    next();
+  });
+
   const healthHandler = (_req: Request, res: Response): void => {
     res.status(200).json({ status: 'ok', service: 'pointfex-erp-backend' });
   };
