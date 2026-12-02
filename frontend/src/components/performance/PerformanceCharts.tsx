@@ -77,7 +77,7 @@ export const KpiTrendChart: React.FC<{
             key={i}
             d={d}
             fill="none"
-            stroke="#f59e0b"
+            stroke="var(--brand-accent)"
             strokeWidth={2.5}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -177,7 +177,8 @@ export const KpiTrendChart: React.FC<{
                 cx={x}
                 cy={y}
                 r={5}
-                className="fill-amber-500 stroke-white dark:stroke-[#13161C]"
+                fill="var(--brand-accent)"
+                className="stroke-white dark:stroke-[#13161C]"
                 strokeWidth={2}
               />
               <text

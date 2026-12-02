@@ -216,9 +216,6 @@ export const FinanceSettingsTab: React.FC<FinanceSettingsTabProps> = ({
           <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
             1. Default Salary Settings (Weekly BDT)
           </h3>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            Configure weekly base salaries for every company role.
-          </p>
 
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {data.roleRules.map((rr) => (

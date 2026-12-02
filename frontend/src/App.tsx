@@ -1,7 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { AppShell } from './components/AppShell';
 import { LoginPage } from './pages/LoginPage';
 import { AcceptInvitationPage } from './pages/AcceptInvitationPage';
@@ -9,7 +9,6 @@ import { PeoplePage } from './pages/PeoplePage';
 import { RolesPermissionsPage } from './pages/RolesPermissionsPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
 import { TeamsPage } from './pages/TeamsPage';
 import { TeamDetailsPage } from './pages/TeamDetailsPage';
 import { ProjectsPage } from './pages/ProjectsPage';
@@ -31,7 +30,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F4F5F7] dark:bg-[#0B0D11]">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-9 w-9 animate-spin rounded-full border-4 border-gray-200 border-t-[#111317] dark:border-[#242934] dark:border-t-amber-400" />
+          <div className="h-9 w-9 animate-spin rounded-full border-4 border-gray-200 border-t-amber-500 dark:border-[#242934]" />
           <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
             Loading...
           </p>
@@ -72,13 +71,25 @@ const DefaultLandingRedirect: React.FC = () => {
   if (hasPermission(user, PERMISSIONS.TASKS_VIEW)) {
     return <Navigate to="/tasks" replace />;
   }
+  if (
+    hasAnyPermission(user, [
+      PERMISSIONS.PERFORMANCE_VIEW_OWN,
+      PERMISSIONS.PERFORMANCE_VIEW_TEAM,
+      PERMISSIONS.PERFORMANCE_VIEW_ALL,
+    ])
+  ) {
+    return <Navigate to="/performance" replace />;
+  }
+  if (hasPermission(user, PERMISSIONS.FINANCE_VIEW_WALLET)) {
+    return <Navigate to="/finance" replace />;
+  }
   return <Navigate to="/settings" replace />;
 };
 
 export const App: React.FC = () => {
   return (
-    <ThemeProvider>
-      <AuthProvider>
+    <AuthProvider>
+      <ThemeProvider>
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
@@ -107,15 +118,6 @@ export const App: React.FC = () => {
               />
               <Route path="audit-logs" element={<AuditLogsPage />} />
               <Route path="settings" element={<ProfileSettingsPage />} />
-              <Route
-                path="overview"
-                element={
-                  <PlaceholderPage
-                    title="Overview"
-                    description="Company overview metrics will be added in a future phase."
-                  />
-                }
-              />
               <Route path="teams" element={<TeamsPage />} />
               <Route path="teams/:id" element={<TeamDetailsPage />} />
               <Route path="projects" element={<ProjectsPage />} />
@@ -128,22 +130,13 @@ export const App: React.FC = () => {
                 element={<PerformanceDetailsPage />}
               />
               <Route path="finance" element={<FinancePage />} />
-              <Route
-                path="reports"
-                element={
-                  <PlaceholderPage
-                    title="Reports"
-                    description="Reports and analytics will be added in a future phase."
-                  />
-                }
-              />
             </Route>
 
             <Route path="*" element={<DefaultLandingRedirect />} />
           </Routes>
         </BrowserRouter>
-      </AuthProvider>
-    </ThemeProvider>
+      </ThemeProvider>
+    </AuthProvider>
   );
 };
 

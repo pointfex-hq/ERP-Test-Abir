@@ -2,24 +2,232 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+/* ============================================================================
+   Theme Preset Tokens (Light + Dark paired for every preset)
+   Default preset: Pointfex Official
+   ============================================================================ */
+:root,
+[data-color-theme='pointfex'] {
+  --surface-canvas: #f3f6fc;
+  --surface-card: #ffffff;
+  --surface-subtle: #eef3fb;
+  --surface-elevated: #e7eef9;
+  --surface-sidebar: #080d1a;
+  --surface-sidebar-border: rgba(99, 102, 241, 0.16);
+  --border-subtle: #dce5f2;
+  --border-strong: #c5d4ea;
+  --text-primary: #0b1221;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+
+  --brand-primary: #0f1b38;
+  --brand-primary-hover: #17274f;
+  --brand-primary-fg: #ffffff;
+
+  --brand-accent: #2563eb;
+  --brand-accent-hover: #1d4ed8;
+  --brand-accent-fg: #ffffff;
+  --brand-accent-secondary: #0ea5e9;
+  --brand-accent-soft: rgba(37, 99, 235, 0.1);
+  --brand-accent-border: rgba(37, 99, 235, 0.28);
+  --brand-accent-text: #1d4ed8;
+  --brand-glow: rgba(56, 189, 248, 0.18);
+}
+
+.dark[data-color-theme='pointfex'],
+.dark:not([data-color-theme]) {
+  --surface-canvas: #050814;
+  --surface-card: #0c1324;
+  --surface-subtle: #111b33;
+  --surface-elevated: #17233f;
+  --surface-sidebar: #070b16;
+  --surface-sidebar-border: rgba(56, 189, 248, 0.14);
+  --border-subtle: #1d2b48;
+  --border-strong: #2a3e66;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --brand-primary: #38bdf8;
+  --brand-primary-hover: #7dd3fc;
+  --brand-primary-fg: #050814;
+
+  --brand-accent: #38bdf8;
+  --brand-accent-hover: #7dd3fc;
+  --brand-accent-fg: #050814;
+  --brand-accent-secondary: #818cf8;
+  --brand-accent-soft: rgba(56, 189, 248, 0.14);
+  --brand-accent-border: rgba(99, 102, 241, 0.36);
+  --brand-accent-text: #38bdf8;
+  --brand-glow: rgba(99, 102, 241, 0.24);
+  color-scheme: dark;
+}
+
+/* Modern Professional */
+[data-color-theme='modern'] {
+  --surface-canvas: #f8fafc;
+  --surface-card: #ffffff;
+  --surface-subtle: #f1f5f9;
+  --surface-elevated: #e2e8f0;
+  --surface-sidebar: #0f172a;
+  --surface-sidebar-border: rgba(255, 255, 255, 0.08);
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --brand-primary: #0f172a;
+  --brand-primary-hover: #1e293b;
+  --brand-primary-fg: #ffffff;
+
+  --brand-accent: #2563eb;
+  --brand-accent-hover: #1d4ed8;
+  --brand-accent-fg: #ffffff;
+  --brand-accent-secondary: #0284c7;
+  --brand-accent-soft: rgba(37, 99, 235, 0.1);
+  --brand-accent-border: rgba(37, 99, 235, 0.26);
+  --brand-accent-text: #1d4ed8;
+  --brand-glow: rgba(37, 99, 235, 0.12);
+}
+
+.dark[data-color-theme='modern'] {
+  --surface-canvas: #0b1120;
+  --surface-card: #111827;
+  --surface-subtle: #1e293b;
+  --surface-elevated: #273449;
+  --surface-sidebar: #090e1a;
+  --surface-sidebar-border: rgba(148, 163, 184, 0.12);
+  --border-subtle: #1f2937;
+  --border-strong: #334155;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --brand-primary: #60a5fa;
+  --brand-primary-hover: #93c5fd;
+  --brand-primary-fg: #090e1a;
+
+  --brand-accent: #60a5fa;
+  --brand-accent-hover: #93c5fd;
+  --brand-accent-fg: #090e1a;
+  --brand-accent-secondary: #38bdf8;
+  --brand-accent-soft: rgba(96, 165, 250, 0.15);
+  --brand-accent-border: rgba(96, 165, 250, 0.3);
+  --brand-accent-text: #60a5fa;
+  --brand-glow: rgba(96, 165, 250, 0.18);
+  color-scheme: dark;
+}
+
+/* Minimal Neutral */
+[data-color-theme='neutral'] {
+  --surface-canvas: #fafafa;
+  --surface-card: #ffffff;
+  --surface-subtle: #f4f4f5;
+  --surface-elevated: #e4e4e7;
+  --surface-sidebar: #18181b;
+  --surface-sidebar-border: rgba(255, 255, 255, 0.08);
+  --border-subtle: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+
+  --brand-primary: #18181b;
+  --brand-primary-hover: #27272a;
+  --brand-primary-fg: #ffffff;
+
+  --brand-accent: #3f3f46;
+  --brand-accent-hover: #27272a;
+  --brand-accent-fg: #ffffff;
+  --brand-accent-secondary: #71717a;
+  --brand-accent-soft: rgba(63, 63, 70, 0.09);
+  --brand-accent-border: rgba(63, 63, 70, 0.24);
+  --brand-accent-text: #27272a;
+  --brand-glow: rgba(63, 63, 70, 0.1);
+}
+
+.dark[data-color-theme='neutral'] {
+  --surface-canvas: #09090b;
+  --surface-card: #141417;
+  --surface-subtle: #1f1f24;
+  --surface-elevated: #27272c;
+  --surface-sidebar: #0c0c0f;
+  --surface-sidebar-border: rgba(255, 255, 255, 0.08);
+  --border-subtle: #27272a;
+  --border-strong: #3f3f46;
+  --text-primary: #fafafa;
+  --text-secondary: #d4d4d8;
+  --text-muted: #a1a1aa;
+
+  --brand-primary: #f4f4f5;
+  --brand-primary-hover: #ffffff;
+  --brand-primary-fg: #09090b;
+
+  --brand-accent: #e4e4e7;
+  --brand-accent-hover: #ffffff;
+  --brand-accent-fg: #09090b;
+  --brand-accent-secondary: #a1a1aa;
+  --brand-accent-soft: rgba(244, 244, 245, 0.12);
+  --brand-accent-border: rgba(244, 244, 245, 0.24);
+  --brand-accent-text: #e4e4e7;
+  --brand-glow: rgba(255, 255, 255, 0.08);
+  color-scheme: dark;
+}
+
+/* Classic Amber */
+[data-color-theme='amber'] {
   --surface-canvas: #f4f5f7;
   --surface-card: #ffffff;
   --surface-subtle: #f9fafb;
+  --surface-elevated: #f3f4f6;
+  --surface-sidebar: #111317;
+  --surface-sidebar-border: rgba(255, 255, 255, 0.06);
   --border-subtle: #e5e7eb;
+  --border-strong: #d1d5db;
   --text-primary: #111827;
   --text-secondary: #4b5563;
   --text-muted: #9ca3af;
+
+  --brand-primary: #111317;
+  --brand-primary-hover: #000000;
+  --brand-primary-fg: #ffffff;
+
+  --brand-accent: #f59e0b;
+  --brand-accent-hover: #fbbf24;
+  --brand-accent-fg: #111317;
+  --brand-accent-secondary: #d97706;
+  --brand-accent-soft: rgba(245, 158, 11, 0.14);
+  --brand-accent-border: rgba(245, 158, 11, 0.28);
+  --brand-accent-text: #d97706;
+  --brand-glow: rgba(245, 158, 11, 0.18);
 }
 
-.dark {
+.dark[data-color-theme='amber'] {
   --surface-canvas: #0b0d11;
   --surface-card: #13161c;
   --surface-subtle: #1a1e26;
+  --surface-elevated: #222733;
+  --surface-sidebar: #0d0f14;
+  --surface-sidebar-border: #1e232e;
   --border-subtle: #242934;
+  --border-strong: #323846;
   --text-primary: #f3f4f6;
   --text-secondary: #d1d5db;
   --text-muted: #6b7280;
+
+  --brand-primary: #f59e0b;
+  --brand-primary-hover: #fbbf24;
+  --brand-primary-fg: #111317;
+
+  --brand-accent: #f59e0b;
+  --brand-accent-hover: #fbbf24;
+  --brand-accent-fg: #111317;
+  --brand-accent-secondary: #fbbf24;
+  --brand-accent-soft: rgba(245, 158, 11, 0.15);
+  --brand-accent-border: rgba(245, 158, 11, 0.28);
+  --brand-accent-text: #fbbf24;
+  --brand-glow: rgba(245, 158, 11, 0.2);
   color-scheme: dark;
 }
 
@@ -28,8 +236,118 @@
     font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif;
     background-color: var(--surface-canvas);
     color: var(--text-primary);
+    overflow-x: hidden;
     transition: background-color 150ms ease, color 150ms ease;
   }
+}
+
+/* ============================================================================
+   Unified Surface & Accent Token Binding
+   Ensures all existing pages/modals/tabs dynamically respond to selected themes
+   ============================================================================ */
+[data-color-theme]:not([data-color-theme='amber']) .bg-\[\#F4F5F7\] {
+  background-color: var(--surface-canvas);
+}
+
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-\[\#0B0D11\] {
+  background-color: var(--surface-canvas);
+}
+
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-\[\#13161C\] {
+  background-color: var(--surface-card);
+}
+
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-\[\#13161C\]\/95 {
+  background-color: color-mix(in srgb, var(--surface-card) 94%, transparent);
+}
+
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-\[\#1A1E26\],
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-\[\#0D0F14\] {
+  background-color: var(--surface-subtle);
+}
+
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-\[\#0D0F14\]\/80,
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-\[\#1A1E26\]\/60 {
+  background-color: color-mix(in srgb, var(--surface-subtle) 80%, transparent);
+}
+
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:border-\[\#242934\],
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:border-\[\#1E232E\],
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:divide-\[\#242934\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-subtle);
+}
+
+html:not(.dark)[data-color-theme]:not([data-color-theme='amber']) .bg-\[\#111317\] {
+  background-color: var(--brand-primary);
+  color: var(--brand-primary-fg);
+}
+
+html:not(.dark)[data-color-theme]:not([data-color-theme='amber']) .hover\:bg-black:hover {
+  background-color: var(--brand-primary-hover);
+}
+
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-amber-500 {
+  background-color: var(--brand-accent);
+  color: var(--brand-accent-fg);
+}
+
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:hover\:bg-amber-400:hover {
+  background-color: var(--brand-accent-hover);
+}
+
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:text-\[\#111317\] {
+  color: var(--brand-accent-fg);
+}
+
+[data-color-theme]:not([data-color-theme='amber']) .bg-amber-500 {
+  background-color: var(--brand-accent);
+  color: var(--brand-accent-fg);
+}
+
+[data-color-theme]:not([data-color-theme='amber']) .hover\:bg-amber-400:hover,
+[data-color-theme]:not([data-color-theme='amber']) .hover\:bg-amber-100:hover {
+  background-color: var(--brand-accent-soft);
+}
+
+[data-color-theme]:not([data-color-theme='amber']) .bg-amber-50,
+[data-color-theme]:not([data-color-theme='amber']) .bg-amber-50\/40,
+[data-color-theme]:not([data-color-theme='amber']) .bg-amber-50\/70,
+[data-color-theme]:not([data-color-theme='amber']) .bg-amber-100,
+[data-color-theme]:not([data-color-theme='amber']) .bg-amber-400\/15,
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-amber-500\/10,
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-amber-500\/15,
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:bg-amber-500\/20 {
+  background-color: var(--brand-accent-soft);
+}
+
+[data-color-theme]:not([data-color-theme='amber']) .text-amber-600,
+[data-color-theme]:not([data-color-theme='amber']) .text-amber-700,
+[data-color-theme]:not([data-color-theme='amber']) .text-amber-800,
+[data-color-theme]:not([data-color-theme='amber']) .text-amber-400,
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:text-amber-300,
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:text-amber-400 {
+  color: var(--brand-accent-text);
+}
+
+[data-color-theme]:not([data-color-theme='amber']) .border-amber-200,
+[data-color-theme]:not([data-color-theme='amber']) .border-amber-300,
+[data-color-theme]:not([data-color-theme='amber']) .border-amber-300\/80,
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:border-amber-500\/30 {
+  border-color: var(--brand-accent-border);
+}
+
+[data-color-theme]:not([data-color-theme='amber']) .ring-amber-400\/25,
+[data-color-theme]:not([data-color-theme='amber']) .ring-amber-300 {
+  --tw-ring-color: var(--brand-accent-border);
+}
+
+[data-color-theme]:not([data-color-theme='amber']) .border-t-amber-500 {
+  border-top-color: var(--brand-accent);
+}
+
+html.dark[data-color-theme]:not([data-color-theme='amber']) .dark\:focus\:border-amber-400:focus,
+[data-color-theme]:not([data-color-theme='amber']) .focus\:border-gray-900:focus {
+  border-color: var(--brand-accent);
 }
 
 /* Custom scrollbar for light and dark themes */
@@ -43,18 +361,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: var(--border-strong);
   border-radius: 9999px;
 }
 
-.dark ::-webkit-scrollbar-thumb {
-  background: #2e3440;
-}
-
 ::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
-}
-
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #4b5563;
+  background: var(--text-muted);
 }

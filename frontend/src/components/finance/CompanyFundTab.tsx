@@ -129,9 +129,6 @@ export const CompanyFundTab: React.FC<CompanyFundTabProps> = ({
           <p className="mt-2 text-xl font-bold text-gray-900 dark:text-gray-100">
             {formatBdt(overview.totalCapitalReceived)}
           </p>
-          <p className="mt-1 text-[11px] text-gray-500">
-            Approved deposits from CEO
-          </p>
         </div>
 
         <div className="rounded-2xl border border-gray-200/80 bg-white p-4 shadow-xs dark:border-[#242934] dark:bg-[#13161C]">
@@ -143,9 +140,6 @@ export const CompanyFundTab: React.FC<CompanyFundTabProps> = ({
           </div>
           <p className="mt-2 text-xl font-bold text-amber-600 dark:text-amber-400">
             {formatBdt(overview.currentAvailableBalance)}
-          </p>
-          <p className="mt-1 text-[11px] text-gray-500">
-            Central fund ready for allocation
           </p>
         </div>
 
@@ -159,9 +153,6 @@ export const CompanyFundTab: React.FC<CompanyFundTabProps> = ({
           <p className="mt-2 text-xl font-bold text-sky-600 dark:text-sky-400">
             {formatBdt(overview.allocatedBalance)}
           </p>
-          <p className="mt-1 text-[11px] text-gray-500">
-            In project budgets, not yet spent
-          </p>
         </div>
 
         <div className="rounded-2xl border border-gray-200/80 bg-white p-4 shadow-xs dark:border-[#242934] dark:bg-[#13161C]">
@@ -174,9 +165,6 @@ export const CompanyFundTab: React.FC<CompanyFundTabProps> = ({
           <p className="mt-2 text-xl font-bold text-emerald-600 dark:text-emerald-400">
             {formatBdt(overview.totalReleasedPaid)}
           </p>
-          <p className="mt-1 text-[11px] text-gray-500">
-            Transferred to employee wallets
-          </p>
         </div>
 
         <div className="rounded-2xl border border-gray-200/80 bg-white p-4 shadow-xs dark:border-[#242934] dark:bg-[#13161C]">
@@ -188,9 +176,6 @@ export const CompanyFundTab: React.FC<CompanyFundTabProps> = ({
           </div>
           <p className="mt-2 text-xl font-bold text-gray-900 dark:text-gray-100">
             {formatBdt(overview.remainingCompanyReserve)}
-          </p>
-          <p className="mt-1 text-[11px] text-gray-500">
-            Unallocated future reserve
           </p>
         </div>
       </div>

@@ -3,18 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pointfex ERP — People & Access Management</title>
+    <link rel="icon" type="image/png" href="/pointfex-logo.png" />
+    <title>Pointfex ERP</title>
     <script>
       (function () {
         try {
-          if (
+          var lastUid = localStorage.getItem('pointfex_theme_last_user');
+          var appKey = lastUid ? 'pointfex_appearance_u_' + lastUid : 'pointfex_appearance_guest';
+          var palKey = lastUid ? 'pointfex_palette_u_' + lastUid : 'pointfex_palette_guest';
+          var app = localStorage.getItem(appKey) || 'SYSTEM';
+          var pal = localStorage.getItem(palKey) || 'pointfex';
+          var validPalettes = ['pointfex', 'modern', 'neutral', 'amber'];
+          if (validPalettes.indexOf(pal) === -1) pal = 'pointfex';
+
+          var sysDark =
             window.matchMedia &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches
-          ) {
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = app === 'DARK' || (app === 'SYSTEM' && sysDark);
+
+          if (isDark) {
             document.documentElement.classList.add('dark');
           } else {
             document.documentElement.classList.remove('dark');
           }
+          document.documentElement.setAttribute('data-color-theme', pal);
         } catch (e) {}
       })();
     </script>
@@ -25,7 +37,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#F4F5F7] text-[#111827] antialiased dark:bg-[#0B0D11] dark:text-[#F3F4F6]">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

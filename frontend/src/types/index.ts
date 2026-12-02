@@ -9,6 +9,8 @@ export type InvitationStatus =
 
 export type ThemePreference = 'LIGHT' | 'DARK' | 'SYSTEM';
 
+export type ColorThemeId = 'pointfex' | 'modern' | 'neutral' | 'amber';
+
 export const PERMISSIONS = {
   PEOPLE_VIEW: 'people.view',
   PEOPLE_CREATE: 'people.create',

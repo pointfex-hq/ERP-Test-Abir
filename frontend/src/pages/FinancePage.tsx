@@ -247,16 +247,11 @@ export const FinancePage: React.FC = () => {
     <div className="space-y-5">
       {/* Top Bar (Matches PerformancePage layout) */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
-            Virtual Finance Management (BDT ৳)
-          </h1>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            Wallets, project budgets, weekly KPI payroll, and company capital ledger.
-          </p>
-        </div>
+        <h2 className="text-xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
+          Finance (BDT ৳)
+        </h2>
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
           <button
             type="button"
             onClick={() => setRefreshTick((t) => t + 1)}

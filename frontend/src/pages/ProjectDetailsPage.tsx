@@ -1015,43 +1015,45 @@ export const ProjectDetailsPage: React.FC = () => {
                     No regular members were in this team at assignment time.
                   </p>
                 ) : (
-                  <table className="w-full table-fixed divide-y divide-gray-100 text-left dark:divide-[#242934]">
-                    <thead className="bg-gray-50/80 dark:bg-[#0D0F14]/70">
-                      <tr className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                        <th className="w-[44%] px-5 py-3">Member</th>
-                        <th className="w-[32%] px-4 py-3">Email</th>
-                        <th className="w-[24%] px-4 py-3">
-                          Role at Assignment
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 text-sm dark:divide-[#242934]">
-                      {project.teamSnapshot.members.map((m) => (
-                        <tr key={m.id}>
-                          <td className="px-5 py-3">
-                            <div className="flex items-center gap-2.5">
-                              <Avatar
-                                name={m.memberName}
-                                src={m.memberProfilePicture}
-                                size="sm"
-                              />
-                              <span className="truncate font-medium text-gray-900 dark:text-gray-100">
-                                {m.memberName}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="truncate px-4 py-3 text-xs text-gray-500 dark:text-gray-400">
-                            {m.memberEmail}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="inline-block rounded-md bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-[#1A1E26] dark:text-gray-300">
-                              {m.memberRole}
-                            </span>
-                          </td>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[480px] table-fixed divide-y divide-gray-100 text-left dark:divide-[#242934]">
+                      <thead className="bg-gray-50/80 dark:bg-[#0D0F14]/70">
+                        <tr className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                          <th className="w-[44%] px-5 py-3">Member</th>
+                          <th className="w-[32%] px-4 py-3">Email</th>
+                          <th className="w-[24%] px-4 py-3">
+                            Role at Assignment
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 text-sm dark:divide-[#242934]">
+                        {project.teamSnapshot.members.map((m) => (
+                          <tr key={m.id}>
+                            <td className="px-5 py-3">
+                              <div className="flex items-center gap-2.5">
+                                <Avatar
+                                  name={m.memberName}
+                                  src={m.memberProfilePicture}
+                                  size="sm"
+                                />
+                                <span className="truncate font-medium text-gray-900 dark:text-gray-100">
+                                  {m.memberName}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="truncate px-4 py-3 text-xs text-gray-500 dark:text-gray-400">
+                              {m.memberEmail}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="inline-block rounded-md bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-[#1A1E26] dark:text-gray-300">
+                                {m.memberRole}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </div>
             </>

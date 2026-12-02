@@ -91,9 +91,6 @@ export const PersonalEarningsTab: React.FC<PersonalEarningsTabProps> = ({
           <p className="mt-2 text-2xl font-bold text-gray-900 dark:text-gray-100">
             {formatBdt(summary.currentBalance)}
           </p>
-          <p className="mt-1 text-[11px] text-amber-700/80 dark:text-amber-300/80">
-            Available wallet funds
-          </p>
         </div>
 
         <div className="rounded-2xl border border-gray-200/80 bg-white p-4 shadow-xs dark:border-[#242934] dark:bg-[#13161C]">

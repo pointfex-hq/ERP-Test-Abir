@@ -1,6 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, Save, ShieldCheck, User as UserIcon } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  KeyRound,
+  Palette,
+  Save,
+  ShieldCheck,
+  User as UserIcon,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { THEME_PRESETS } from '../themes/presets';
 import { authApi, extractApiErrorMessage } from '../api/client';
 import { Avatar } from '../components/Avatar';
 import { StatusBadge } from '../components/StatusBadge';
@@ -11,6 +21,7 @@ const INPUT_CLASS =
 
 export const ProfileSettingsPage: React.FC = () => {
   const { user, refreshProfile } = useAuth();
+  const { colorTheme, setColorTheme, resolvedTheme } = useTheme();
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -139,16 +150,112 @@ export const ProfileSettingsPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center justify-between rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm dark:border-[#242934] dark:bg-[#13161C]">
-          <div>
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-              Appearance
-            </h3>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Defaults to system preference
-            </p>
+        <div className="space-y-4 rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm dark:border-[#242934] dark:bg-[#13161C]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4 dark:border-[#242934]">
+            <div className="flex items-center gap-2">
+              <Palette className="h-4 w-4 text-gray-500 dark:text-amber-400" />
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                Appearance &amp; Theme Customization
+              </h3>
+            </div>
+            <ThemeToggle />
           </div>
-          <ThemeToggle />
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            {THEME_PRESETS.map((preset) => {
+              const selected = colorTheme === preset.id;
+              const swatch =
+                resolvedTheme === 'dark'
+                  ? preset.preview.dark
+                  : preset.preview.light;
+
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setColorTheme(preset.id)}
+                  aria-pressed={selected}
+                  className={`group flex flex-col rounded-xl border p-3 text-left transition-all ${
+                    selected
+                      ? 'border-amber-500 ring-2 ring-amber-400/25 dark:border-amber-400'
+                      : 'border-gray-200 hover:border-gray-300 dark:border-[#242934] dark:hover:border-gray-600'
+                  }`}
+                >
+                  {/* Visual Mini Preview */}
+                  <div
+                    className="mb-2.5 flex h-16 w-full overflow-hidden rounded-lg border"
+                    style={{
+                      backgroundColor: swatch.canvas,
+                      borderColor: swatch.border,
+                    }}
+                  >
+                    <div
+                      className="flex w-7 shrink-0 flex-col items-center gap-1.5 py-2"
+                      style={{ backgroundColor: swatch.sidebar }}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-sm"
+                        style={{ backgroundColor: swatch.accent }}
+                      />
+                      <span className="h-1 w-3.5 rounded-full bg-white/30" />
+                      <span className="h-1 w-3.5 rounded-full bg-white/20" />
+                    </div>
+                    <div className="flex flex-1 flex-col justify-between p-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className="h-1.5 w-10 rounded-full"
+                          style={{ backgroundColor: swatch.border }}
+                        />
+                        <span
+                          className="h-2.5 w-6 rounded-full"
+                          style={{ backgroundColor: swatch.primary }}
+                        />
+                      </div>
+                      <div
+                        className="h-6 rounded-md border p-1.5"
+                        style={{
+                          backgroundColor: swatch.card,
+                          borderColor: swatch.border,
+                        }}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: swatch.accent }}
+                          />
+                          <span
+                            className="h-1.5 w-12 rounded-full"
+                            style={{ backgroundColor: swatch.border }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-xs font-semibold text-gray-900 dark:text-gray-100">
+                        {preset.name}
+                      </span>
+                      {preset.recommended && (
+                        <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                          Official
+                        </span>
+                      )}
+                    </div>
+                    {selected && (
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[#111317]">
+                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-gray-500 dark:text-gray-400">
+                    {preset.description}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

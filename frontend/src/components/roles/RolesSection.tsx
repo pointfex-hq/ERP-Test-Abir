@@ -186,8 +186,8 @@ export const RolesSection: React.FC<RolesSectionProps> = ({
             </p>
           </div>
         ) : (
-          <div>
-            <table className="w-full table-fixed border-collapse text-left">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[540px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/70 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-400">
                   <th className="w-[26%] px-4 py-3">Designation</th>

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { authApi, extractApiErrorMessage } from '../api/client';
+import { BrandLogo } from '../components/BrandLogo';
 import { ThemeToggle } from '../components/ThemeToggle';
 
 type LoginPageProps = {
@@ -264,60 +265,76 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-[#F4F5F7] px-4 py-12 dark:bg-[#0B0D11]">
-      <div className="absolute right-6 top-6">
+    <div className="relative flex min-h-screen items-center justify-center bg-[#F4F5F7] px-3 py-8 dark:bg-[#0B0D11] sm:px-4 sm:py-12">
+      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
         <ThemeToggle />
       </div>
 
       <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-gray-200/90 bg-white shadow-xl dark:border-[#242934] dark:bg-[#13161C] md:grid-cols-12">
-        {/* Left brand panel */}
-        <div className="flex flex-col justify-between bg-[#111317] p-8 text-white dark:border-r dark:border-[#242934] dark:bg-[#0E1015] md:col-span-5">
-          <div>
+        {/* Left Pointfex brand panel */}
+        <div
+          className="relative flex flex-col justify-between overflow-hidden p-7 text-white dark:border-r md:col-span-5 md:p-8"
+          style={{
+            backgroundColor: 'var(--surface-sidebar)',
+            borderColor: 'var(--surface-sidebar-border)',
+          }}
+        >
+          {/* Ambient Pointfex official blue/indigo luminescence */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full opacity-25 blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, #38bdf8 0%, #6366f1 55%, transparent 75%)',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-20 -left-16 h-56 w-56 rounded-full opacity-20 blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, #6366f1 0%, #0ea5e9 60%, transparent 80%)',
+            }}
+          />
+
+          <div className="relative z-10">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-[#111317] shadow-md shadow-amber-500/20">
-                <span className="text-lg font-bold">P</span>
-              </div>
+              <BrandLogo size="lg" showGlow />
               <div>
-                <p className="text-lg font-bold tracking-tight">Pointfex</p>
-                <p className="text-xs text-gray-400">
+                <p className="text-lg font-bold tracking-wide text-white">
+                  POINTFEX
+                </p>
+                <p className="text-xs text-slate-400">
                   Enterprise Resource Portal
                 </p>
               </div>
             </div>
 
-            <div className="mt-10">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-3 py-1 text-xs font-medium text-amber-300">
+            <div className="mt-8 md:mt-10">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/25 bg-sky-400/10 px-3 py-1 text-xs font-medium text-sky-300">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Internal Access Only
               </span>
               <h2 className="mt-4 text-2xl font-bold leading-snug tracking-tight text-white">
-                People &amp; Access Management
+                Pointfex Operations Workspace
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-gray-400">
-                Centralized workspace for managing company members, teams,
-                tasks, performance KPIs, and finance across Pointfex.
-              </p>
             </div>
           </div>
 
-          <div className="mt-10 border-t border-white/10 pt-5 text-xs text-gray-400">
-            Accounts are provisioned exclusively by authorized administrators
-            for verified <span className="text-gray-200">@seu.edu.bd</span>{' '}
-            members.
+          <div className="relative z-10 mt-8 border-t border-white/10 pt-4 text-xs text-slate-400 md:mt-10">
+            Authorized <span className="text-slate-200">@seu.edu.bd</span>{' '}
+            accounts only.
           </div>
         </div>
 
         {/* Right panel */}
-        <div className="p-8 sm:p-10 md:col-span-7">
+        <div className="p-6 sm:p-10 md:col-span-7">
           {mode === 'signin' ? (
             <>
               <div className="mb-6">
                 <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
                   Sign in to Pointfex ERP
                 </h1>
-                <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
-                  Use your verified SEU Google account or Student ID credentials.
-                </p>
               </div>
 
               {successBanner && (

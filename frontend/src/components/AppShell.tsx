@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3,
   Bell,
   Briefcase,
   CheckSquare,
@@ -10,7 +9,6 @@ import {
   ChevronsRight,
   ClipboardList,
   KeyRound,
-  LayoutDashboard,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -27,6 +25,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { financeApi, notificationsApi } from '../api/client';
 import { Avatar } from './Avatar';
+import { BrandLogo } from './BrandLogo';
 import { ThemeToggle } from './ThemeToggle';
 import {
   NotificationItem,
@@ -39,18 +38,11 @@ interface NavItem {
   label: string;
   to: string;
   icon: React.ComponentType<{ className?: string }>;
-  isUncompleted?: boolean;
   requiredAnyPermissions?: string[];
   alwaysVisible?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  {
-    label: 'Overview',
-    to: '/overview',
-    icon: LayoutDashboard,
-    isUncompleted: true,
-  },
   {
     label: 'People',
     to: '/people',
@@ -122,12 +114,6 @@ const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
-    label: 'Reports',
-    to: '/reports',
-    icon: BarChart3,
-    isUncompleted: true,
-  },
-  {
     label: 'Audit Logs',
     to: '/audit-logs',
     icon: ClipboardList,
@@ -142,7 +128,6 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
-  '/overview': 'Overview',
   '/people': 'People',
   '/roles-permissions': 'Roles & Permissions',
   '/audit-logs': 'Audit Logs',
@@ -151,7 +136,6 @@ const ROUTE_TITLES: Record<string, string> = {
   '/tasks': 'Task Management',
   '/performance': 'Performance & HR',
   '/finance': 'Finance',
-  '/reports': 'Reports',
   '/settings': 'Profile & Settings',
 };
 
@@ -259,10 +243,8 @@ export const AppShell: React.FC = () => {
     navigate('/login', { replace: true });
   };
 
-  // Show active panels only when user has view permission; show uncompleted panels (faded) only for protected CEO
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     if (item.alwaysVisible) return true;
-    if (item.isUncompleted) return Boolean(user?.isProtected);
     if (!item.requiredAnyPermissions) return true;
     return hasAnyPermission(user, item.requiredAnyPermissions);
   });
@@ -271,7 +253,13 @@ export const AppShell: React.FC = () => {
     const mini = !isMobileDrawer && sidebarMinimized;
 
     return (
-      <div className="flex h-full flex-col border-r border-white/5 bg-[#111317] text-gray-300 dark:border-[#1E232E] dark:bg-[#0D0F14]">
+      <div
+        className="flex h-full flex-col border-r text-gray-300"
+        style={{
+          backgroundColor: 'var(--surface-sidebar)',
+          borderColor: 'var(--surface-sidebar-border)',
+        }}
+      >
         {/* Brand header */}
         <div
           className={`flex items-center ${
@@ -279,13 +267,11 @@ export const AppShell: React.FC = () => {
           } py-5`}
         >
           <div className="flex items-center gap-3 overflow-hidden">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-[#111317] shadow-sm shadow-amber-500/20">
-              <span className="text-base font-bold tracking-tight">P</span>
-            </div>
+            <BrandLogo size="sm" showGlow />
             {!mini && (
               <div className="min-w-0">
                 <span className="block truncate text-base font-bold tracking-tight text-white">
-                  Pointfex
+                  POINTFEX
                 </span>
               </div>
             )}
@@ -343,33 +329,29 @@ export const AppShell: React.FC = () => {
                     mini ? 'justify-center px-2' : 'justify-between px-3'
                   } rounded-xl py-2.5 text-sm font-medium transition-all ${
                     isActive
-                      ? 'bg-amber-400/15 text-amber-400 shadow-sm ring-1 ring-amber-400/25'
-                      : item.isUncompleted
-                        ? 'text-gray-500 opacity-45 hover:bg-white/5 hover:opacity-75'
-                        : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                      ? 'shadow-sm ring-1'
+                      : 'text-gray-300 hover:bg-white/5 hover:text-white'
                   }`
+                }
+                style={({ isActive }) =>
+                  isActive
+                    ? {
+                        backgroundColor: 'var(--brand-accent-soft)',
+                        color: 'var(--brand-accent)',
+                        boxShadow: 'inset 0 0 0 1px var(--brand-accent-border)',
+                      }
+                    : undefined
                 }
               >
                 {({ isActive }) => (
-                  <>
-                    <span className="flex items-center gap-3 overflow-hidden">
-                      <Icon
-                        className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-                          isActive
-                            ? 'text-amber-400'
-                            : item.isUncompleted
-                              ? 'text-gray-500'
-                              : 'text-gray-400 group-hover:text-gray-200'
-                        }`}
-                      />
-                      {!mini && <span className="truncate">{item.label}</span>}
-                    </span>
-                    {!mini && item.isUncompleted && (
-                      <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-medium text-gray-500">
-                        Soon
-                      </span>
-                    )}
-                  </>
+                  <span className="flex items-center gap-3 overflow-hidden">
+                    <Icon
+                      className={`h-[18px] w-[18px] shrink-0 transition-colors ${
+                        isActive ? '' : 'text-gray-400 group-hover:text-gray-200'
+                      }`}
+                    />
+                    {!mini && <span className="truncate">{item.label}</span>}
+                  </span>
                 )}
               </NavLink>
             );
@@ -408,14 +390,14 @@ export const AppShell: React.FC = () => {
       {/* Main Content Shell */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Sticky Top Header */}
-        <header className="sticky top-0 z-30 border-b border-gray-200/80 bg-white/95 px-4 py-3 backdrop-blur dark:border-[#1E232E] dark:bg-[#13161C]/95 sm:px-6">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+        <header className="sticky top-0 z-30 border-b border-gray-200/80 bg-white/95 px-3 py-3 backdrop-blur dark:border-[#1E232E] dark:bg-[#13161C]/95 sm:px-6">
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
               {/* Mobile menu button */}
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="rounded-xl border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 dark:border-[#242934] dark:text-gray-300 dark:hover:bg-white/5 lg:hidden"
+                className="shrink-0 rounded-xl border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 dark:border-[#242934] dark:text-gray-300 dark:hover:bg-white/5 lg:hidden"
                 aria-label="Open navigation"
               >
                 <Menu className="h-5 w-5" />
@@ -427,7 +409,7 @@ export const AppShell: React.FC = () => {
                 onClick={() => setSidebarHidden((prev) => !prev)}
                 title={sidebarHidden ? 'Show navigation' : 'Hide navigation'}
                 aria-label={sidebarHidden ? 'Show navigation' : 'Hide navigation'}
-                className="hidden rounded-xl border border-gray-200 p-2 text-gray-600 transition hover:bg-gray-50 dark:border-[#242934] dark:text-gray-300 dark:hover:bg-white/5 lg:inline-flex"
+                className="hidden shrink-0 rounded-xl border border-gray-200 p-2 text-gray-600 transition hover:bg-gray-50 dark:border-[#242934] dark:text-gray-300 dark:hover:bg-white/5 lg:inline-flex"
               >
                 {sidebarHidden ? (
                   <PanelLeftOpen className="h-4 w-4" />
@@ -436,12 +418,12 @@ export const AppShell: React.FC = () => {
                 )}
               </button>
 
-              <h1 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-gray-100 sm:text-xl">
+              <h1 className="truncate text-base font-semibold tracking-tight text-gray-900 dark:text-gray-100 sm:text-xl">
                 {pageTitle}
               </h1>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <ThemeToggle />
 
               {/* Notifications Bell */}
@@ -462,7 +444,7 @@ export const AppShell: React.FC = () => {
                   </button>
 
                   {notifOpen && (
-                    <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-[#242934] dark:bg-[#13161C]">
+                    <div className="fixed left-4 right-4 top-16 z-50 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-[#242934] dark:bg-[#13161C] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
                       <div className="flex items-center justify-between border-b border-gray-100 px-3.5 py-2.5 dark:border-[#242934]">
                         <span className="text-xs font-semibold text-gray-900 dark:text-gray-100">
                           Notifications ({unreadCount} unread)
@@ -636,9 +618,6 @@ export const AppShell: React.FC = () => {
                 <h2 className="mt-2 text-base font-bold text-gray-900 dark:text-gray-100">
                   Team Payroll Action Required
                 </h2>
-                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  Review individual salary breakdowns and approve payroll for your team(s).
-                </p>
               </div>
               <button
                 type="button"

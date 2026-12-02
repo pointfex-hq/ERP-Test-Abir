@@ -32,9 +32,9 @@ export const ThemeToggle: React.FC = () => {
             onClick={() => void setTheme(opt.value)}
             title={`${opt.label} theme`}
             aria-pressed={active}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-all sm:px-2.5 ${
               active
-                ? 'bg-white text-gray-900 shadow-sm dark:bg-[#111317] dark:text-amber-400 dark:ring-1 dark:ring-white/10'
+                ? 'bg-white text-gray-900 shadow-sm dark:bg-[#13161C] dark:text-amber-400 dark:ring-1 dark:ring-white/10'
                 : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
             }`}
           >
