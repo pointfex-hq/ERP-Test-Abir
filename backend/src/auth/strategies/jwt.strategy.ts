@@ -17,6 +17,7 @@ export interface JwtPayload {
   email: string;
   roleId: number;
   roleName: string;
+  tokenVersion?: number;
   jti: string;
   exp?: number;
 }
@@ -48,6 +49,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (!user) {
       throw new UnauthorizedException('Account no longer exists');
+    }
+
+    if ((payload.tokenVersion ?? 1) !== (user.tokenVersion ?? 1)) {
+      throw new UnauthorizedException(
+        'Session has been invalidated. Please sign in again.',
+      );
     }
 
     if (user.status === UserStatus.INACTIVE) {

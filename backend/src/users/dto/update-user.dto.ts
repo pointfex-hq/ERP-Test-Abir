@@ -25,6 +25,14 @@ export class UpdateUserDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(50, { message: 'Student ID must not exceed 50 characters' })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || null : value,
+  )
+  studentId?: string | null;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(20, { message: 'Phone number must not exceed 20 characters' })
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim() || null : value,

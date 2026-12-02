@@ -17,6 +17,8 @@ import {
   AuditTransactionItem,
   CapitalRequestsListResponse,
   CompanyFundOverview,
+  InvitationSummary,
+  InvitationValidationResponse,
   ManualAdjustmentItem,
   NotificationsListResponse,
   PaginationMeta,
@@ -102,7 +104,12 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiErrorResponse>) => {
     const requestUrl = error.config?.url || '';
-    if (error.response?.status === 401 && !requestUrl.includes('/auth/login')) {
+    const isAuthAttempt =
+      requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/auth/forgot-password/') ||
+      requestUrl.includes('/auth/google/exchange') ||
+      requestUrl.includes('/invitations/accept');
+    if (error.response?.status === 401 && !isAuthAttempt) {
       setStoredToken(null);
       window.dispatchEvent(new CustomEvent('pointfex:unauthorized'));
     }
@@ -131,7 +138,8 @@ export function extractApiErrorMessage(err: unknown): string {
 }
 
 export interface LoginPayload {
-  email: string;
+  email?: string;
+  studentId?: string;
   password: string;
 }
 
@@ -187,6 +195,51 @@ export const authApi = {
     const { data } = await apiClient.post<LoginResponse>('/auth/login', payload);
     return data;
   },
+  getGoogleLoginUrl(): string {
+    const baseUrl = (apiClient.defaults.baseURL || 'http://localhost:3000/api').replace(
+      /\/+$/,
+      '',
+    );
+    return `${baseUrl}/auth/google`;
+  },
+  async exchangeGoogleCode(code: string): Promise<LoginResponse> {
+    const { data } = await apiClient.post<LoginResponse>('/auth/google/exchange', {
+      code,
+    });
+    return data;
+  },
+  async requestForgotPasswordOtp(
+    studentId: string,
+  ): Promise<{ message: string }> {
+    const { data } = await apiClient.post<{ message: string }>(
+      '/auth/forgot-password/request',
+      { studentId },
+    );
+    return data;
+  },
+  async verifyForgotPasswordOtp(
+    studentId: string,
+    otp: string,
+  ): Promise<{ verified: boolean; resetToken: string; message: string }> {
+    const { data } = await apiClient.post<{
+      verified: boolean;
+      resetToken: string;
+      message: string;
+    }>('/auth/forgot-password/verify', { studentId, otp });
+    return data;
+  },
+  async resetPasswordWithOtp(payload: {
+    studentId: string;
+    resetToken?: string;
+    otp?: string;
+    newPassword: string;
+  }): Promise<{ message: string }> {
+    const { data } = await apiClient.post<{ message: string }>(
+      '/auth/forgot-password/reset',
+      payload,
+    );
+    return data;
+  },
   async logout(): Promise<{ message: string }> {
     const { data } = await apiClient.post<{ message: string }>('/auth/logout');
     return data;
@@ -209,6 +262,44 @@ export const authApi = {
   }): Promise<{ message: string }> {
     const { data } = await apiClient.post<{ message: string }>(
       '/auth/change-password',
+      payload,
+    );
+    return data;
+  },
+};
+
+export const invitationsApi = {
+  async send(userId: number): Promise<InvitationSummary> {
+    const { data } = await apiClient.post<InvitationSummary>(
+      `/invitations/${userId}/send`,
+    );
+    return data;
+  },
+  async resend(userId: number): Promise<InvitationSummary> {
+    const { data } = await apiClient.post<InvitationSummary>(
+      `/invitations/${userId}/resend`,
+    );
+    return data;
+  },
+  async revoke(userId: number): Promise<InvitationSummary> {
+    const { data } = await apiClient.post<InvitationSummary>(
+      `/invitations/${userId}/revoke`,
+    );
+    return data;
+  },
+  async validateToken(token: string): Promise<InvitationValidationResponse> {
+    const { data } = await apiClient.get<InvitationValidationResponse>(
+      '/invitations/accept',
+      { params: { token } },
+    );
+    return data;
+  },
+  async accept(payload: {
+    token: string;
+    newPassword: string;
+  }): Promise<{ message: string }> {
+    const { data } = await apiClient.post<{ message: string }>(
+      '/invitations/accept',
       payload,
     );
     return data;

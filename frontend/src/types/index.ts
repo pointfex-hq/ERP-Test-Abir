@@ -1,5 +1,12 @@
 export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
 
+export type InvitationStatus =
+  | 'NEVER_INVITED'
+  | 'PENDING'
+  | 'ACCEPTED'
+  | 'EXPIRED'
+  | 'REVOKED';
+
 export type ThemePreference = 'LIGHT' | 'DARK' | 'SYSTEM';
 
 export const PERMISSIONS = {
@@ -108,6 +115,7 @@ export interface User {
   id: number;
   fullName: string;
   email: string;
+  studentId?: string | null;
   phone: string | null;
   profilePicture: string | null;
   roleId: number;
@@ -115,6 +123,11 @@ export interface User {
   status: UserStatus;
   isProtected: boolean;
   isProtectedCeo?: boolean;
+  invitationStatus?: InvitationStatus;
+  invitationSentAt?: string | null;
+  invitationExpiresAt?: string | null;
+  invitationAcceptedAt?: string | null;
+  invitationRevokedAt?: string | null;
   permissions?: string[];
   createdAt: string;
   updatedAt: string;
@@ -143,6 +156,25 @@ export interface PaginatedUsersResponse {
 export interface LoginResponse {
   accessToken: string;
   user: User;
+}
+
+export interface InvitationSummary {
+  invitationStatus: InvitationStatus;
+  invitationSentAt: string | null;
+  invitationExpiresAt: string | null;
+  invitationAcceptedAt: string | null;
+  invitationRevokedAt: string | null;
+}
+
+export interface InvitationValidationResponse {
+  valid: boolean;
+  employee: {
+    fullName: string;
+    email: string;
+    studentId: string | null;
+    roleName: string;
+  };
+  expiresAt: string;
 }
 
 export interface AssignableUserSummary {

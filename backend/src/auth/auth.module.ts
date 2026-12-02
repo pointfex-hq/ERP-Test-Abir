@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { TokenRevocationService } from './token-revocation.service';
+import { EmailService } from './email.service';
 
 @Module({
   imports: [
@@ -22,7 +23,7 @@ import { TokenRevocationService } from './token-revocation.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, TokenRevocationService],
-  exports: [AuthService, JwtModule],
+  providers: [AuthService, JwtStrategy, TokenRevocationService, EmailService],
+  exports: [AuthService, JwtModule, EmailService],
 })
 export class AuthModule {}

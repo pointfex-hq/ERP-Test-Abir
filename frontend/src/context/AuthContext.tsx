@@ -6,14 +6,20 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { authApi, getStoredToken, setStoredToken } from '../api/client';
+import {
+  authApi,
+  getStoredToken,
+  LoginPayload,
+  setStoredToken,
+} from '../api/client';
 import { User } from '../types';
 
 interface AuthContextValue {
   user: User | null;
   isAuthenticated: boolean;
   isInitializing: boolean;
-  login: (email: string, password: string) => Promise<User>;
+  login: (payload: LoginPayload) => Promise<User>;
+  loginWithGoogleCode: (code: string) => Promise<User>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -60,8 +66,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const response = await authApi.login({ email, password });
+  const login = useCallback(async (payload: LoginPayload) => {
+    const response = await authApi.login(payload);
+    setStoredToken(response.accessToken);
+    setUser(response.user);
+    return response.user;
+  }, []);
+
+  const loginWithGoogleCode = useCallback(async (code: string) => {
+    const response = await authApi.exchangeGoogleCode(code);
     setStoredToken(response.accessToken);
     setUser(response.user);
     return response.user;
@@ -92,10 +105,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       isAuthenticated: Boolean(user),
       isInitializing,
       login,
+      loginWithGoogleCode,
       logout,
       refreshProfile,
     }),
-    [user, isInitializing, login, logout, refreshProfile],
+    [user, isInitializing, login, loginWithGoogleCode, logout, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

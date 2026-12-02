@@ -4,6 +4,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppShell } from './components/AppShell';
 import { LoginPage } from './pages/LoginPage';
+import { AcceptInvitationPage } from './pages/AcceptInvitationPage';
 import { PeoplePage } from './pages/PeoplePage';
 import { RolesPermissionsPage } from './pages/RolesPermissionsPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
@@ -81,6 +82,14 @@ export const App: React.FC = () => {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/forgot-password"
+              element={<LoginPage initialMode="forgot" />}
+            />
+            <Route
+              path="/accept-invitation"
+              element={<AcceptInvitationPage />}
+            />
 
             <Route
               path="/"

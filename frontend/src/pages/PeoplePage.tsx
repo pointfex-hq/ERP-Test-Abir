@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Ban,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Edit2,
   Eye,
+  MailCheck,
   Plus,
   RefreshCw,
   Search,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -20,11 +23,13 @@ import {
 import { useAuth } from '../context/AuthContext';
 import {
   extractApiErrorMessage,
+  invitationsApi,
   isConflictError,
   rolesApi,
   usersApi,
 } from '../api/client';
 import {
+  InvitationStatus,
   PERMISSIONS,
   PaginationMeta,
   Role,
@@ -32,7 +37,7 @@ import {
   UserStats,
   UserStatus,
 } from '../types';
-import { hasPermission } from '../utils/permissions';
+import { hasAnyPermission, hasPermission } from '../utils/permissions';
 import { Avatar } from '../components/Avatar';
 import { StatusBadge } from '../components/StatusBadge';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -58,6 +63,10 @@ export const PeoplePage: React.FC = () => {
   );
   const canDeletePeople = hasPermission(currentUser, PERMISSIONS.PEOPLE_DELETE);
   const canViewRoles = hasPermission(currentUser, PERMISSIONS.ROLES_VIEW);
+  const canInvitePeople = hasAnyPermission(currentUser, [
+    PERMISSIONS.PEOPLE_CREATE,
+    PERMISSIONS.PEOPLE_UPDATE,
+  ]);
 
   const [users, setUsers] = useState<User[]>([]);
   const [stats, setStats] = useState<UserStats>({
@@ -82,6 +91,9 @@ export const PeoplePage: React.FC = () => {
 
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [invitingUserId, setInvitingUserId] = useState<number | null>(null);
+  const [revokingUserId, setRevokingUserId] = useState<number | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -179,6 +191,189 @@ export const PeoplePage: React.FC = () => {
     }
   };
 
+  const handleSendOrResendInvite = async (
+    member: User,
+    isResend: boolean,
+  ) => {
+    setInviteError(null);
+    setInvitingUserId(member.id);
+    try {
+      const summary = isResend
+        ? await invitationsApi.resend(member.id)
+        : await invitationsApi.send(member.id);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === member.id ? { ...u, ...summary } : u)),
+      );
+      setSuccessBanner(
+        `${isResend ? 'Resent' : 'Sent'} invitation email to ${member.fullName} (${member.email}).`,
+      );
+    } catch (err) {
+      setInviteError(extractApiErrorMessage(err));
+    } finally {
+      setInvitingUserId(null);
+    }
+  };
+
+  const handleRevokeInvite = async (member: User) => {
+    setInviteError(null);
+    setRevokingUserId(member.id);
+    try {
+      const summary = await invitationsApi.revoke(member.id);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === member.id ? { ...u, ...summary } : u)),
+      );
+      setSuccessBanner(`Revoked pending invitation for ${member.fullName}.`);
+    } catch (err) {
+      setInviteError(extractApiErrorMessage(err));
+    } finally {
+      setRevokingUserId(null);
+    }
+  };
+
+  const formatShortDate = (iso?: string | null) => {
+    if (!iso) return null;
+    return new Date(iso).toLocaleDateString('en-US', {
+      timeZone: 'Asia/Dhaka',
+      month: 'short',
+      day: 'numeric',
+    });
+  };
+
+  const renderInvitationControls = (member: User) => {
+    if (member.isProtected) {
+      return (
+        <span className="inline-flex items-center rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+          Protected Account
+        </span>
+      );
+    }
+
+    const invStatus: InvitationStatus =
+      member.invitationStatus ?? 'NEVER_INVITED';
+    const isBusy =
+      invitingUserId === member.id || revokingUserId === member.id;
+    const isActiveMember = member.status === 'ACTIVE';
+
+    const statusBadgeConfig: Record<
+      InvitationStatus,
+      { label: string; classes: string; dateStr: string | null }
+    > = {
+      NEVER_INVITED: {
+        label: 'Never Invited',
+        classes:
+          'bg-gray-100 text-gray-600 dark:bg-[#1A1E26] dark:text-gray-400',
+        dateStr: null,
+      },
+      PENDING: {
+        label: 'Pending',
+        classes:
+          'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+        dateStr: member.invitationSentAt
+          ? `Sent ${formatShortDate(member.invitationSentAt)}`
+          : null,
+      },
+      ACCEPTED: {
+        label: 'Accepted',
+        classes:
+          'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+        dateStr: member.invitationAcceptedAt
+          ? `Accepted ${formatShortDate(member.invitationAcceptedAt)}`
+          : null,
+      },
+      EXPIRED: {
+        label: 'Expired',
+        classes:
+          'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+        dateStr: member.invitationExpiresAt
+          ? `Expired ${formatShortDate(member.invitationExpiresAt)}`
+          : null,
+      },
+      REVOKED: {
+        label: 'Revoked',
+        classes:
+          'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
+        dateStr: member.invitationRevokedAt
+          ? `Revoked ${formatShortDate(member.invitationRevokedAt)}`
+          : null,
+      },
+    };
+
+    const cfg = statusBadgeConfig[invStatus];
+
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${cfg.classes}`}
+          >
+            {invStatus === 'ACCEPTED' && <MailCheck className="h-3 w-3" />}
+            {cfg.label}
+          </span>
+          {cfg.dateStr && (
+            <span className="text-[11px] text-gray-400 dark:text-gray-500">
+              {cfg.dateStr}
+            </span>
+          )}
+        </div>
+
+        {canInvitePeople && isActiveMember && invStatus !== 'ACCEPTED' && (
+          <div className="flex flex-wrap items-center gap-1">
+            {(invStatus === 'NEVER_INVITED' || invStatus === 'REVOKED') && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void handleSendOrResendInvite(member, false)}
+                className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-200 dark:hover:bg-[#222732]"
+              >
+                <Send className="h-3 w-3" />
+                <span>
+                  {invitingUserId === member.id
+                    ? 'Sending...'
+                    : 'Send Invitation'}
+                </span>
+              </button>
+            )}
+
+            {(invStatus === 'PENDING' || invStatus === 'EXPIRED') && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void handleSendOrResendInvite(member, true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/70 px-2 py-1 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${
+                    invitingUserId === member.id ? 'animate-spin' : ''
+                  }`}
+                />
+                <span>
+                  {invitingUserId === member.id
+                    ? 'Sending...'
+                    : 'Resend Invitation'}
+                </span>
+              </button>
+            )}
+
+            {invStatus === 'PENDING' && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void handleRevokeInvite(member)}
+                title="Revoke pending invitation"
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-medium text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/15"
+              >
+                <Ban className="h-3 w-3" />
+                <span>
+                  {revokingUserId === member.id ? 'Revoking...' : 'Revoke'}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const resetFilters = () => {
     setSearchInput('');
     setDebouncedSearch('');
@@ -213,7 +408,7 @@ export const PeoplePage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* Feedback Banner */}
+      {/* Feedback Banners */}
       {successBanner && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
           <div className="flex items-center gap-2.5">
@@ -225,6 +420,23 @@ export const PeoplePage: React.FC = () => {
             onClick={() => setSuccessBanner(null)}
             className="rounded-md p-1 text-emerald-600 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
             aria-label="Dismiss notification"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {inviteError && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+          <div className="flex items-center gap-2.5">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            <span className="font-medium">{inviteError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setInviteError(null)}
+            className="rounded-md p-1 hover:bg-rose-100 dark:hover:bg-rose-500/20"
+            aria-label="Dismiss invitation error"
           >
             <X className="h-4 w-4" />
           </button>
@@ -458,12 +670,12 @@ export const PeoplePage: React.FC = () => {
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50/70 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:border-[#242934] dark:bg-[#1A1E26] dark:text-gray-400">
-                    <th className="w-[24%] px-4 py-3">Member</th>
-                    <th className="w-[24%] px-3 py-3">Email</th>
-                    <th className="w-[15%] px-3 py-3">Designation</th>
-                    <th className="w-[12%] px-3 py-3">Status</th>
-                    <th className="w-[12%] px-3 py-3">Joined</th>
-                    <th className="w-[13%] px-4 py-3 text-right">Actions</th>
+                    <th className="w-[22%] px-4 py-3">Member</th>
+                    <th className="w-[21%] px-3 py-3">Email</th>
+                    <th className="w-[13%] px-3 py-3">Designation</th>
+                    <th className="w-[10%] px-3 py-3">Status</th>
+                    <th className="w-[22%] px-3 py-3">Invitation</th>
+                    <th className="w-[12%] px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-sm dark:divide-[#242934]">
@@ -521,16 +733,8 @@ export const PeoplePage: React.FC = () => {
                           <StatusBadge status={member.status} />
                         </td>
 
-                        <td className="whitespace-nowrap px-3 py-3 text-xs text-gray-500 dark:text-gray-400">
-                          {new Date(member.createdAt).toLocaleDateString(
-                            'en-US',
-                            {
-                              timeZone: 'Asia/Dhaka',
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric',
-                            },
-                          )}
+                        <td className="px-3 py-3">
+                          {renderInvitationControls(member)}
                         </td>
 
                         <td className="px-4 py-3">
@@ -640,6 +844,9 @@ export const PeoplePage: React.FC = () => {
                           <Eye className="h-4 w-4" />
                         </button>
                       </div>
+                    </div>
+                    <div className="pt-1">
+                      {renderInvitationControls(member)}
                     </div>
                   </div>
                 );

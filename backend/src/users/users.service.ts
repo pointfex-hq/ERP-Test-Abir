@@ -17,6 +17,10 @@ import { UserStatus } from '../common/enums/user-status.enum';
 import { AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { RequestContext } from '../common/utils/request-context.util';
+import {
+  InvitationSummary,
+  summarizeEmployeeInvitation,
+} from '../invitations/invitations.service';
 
 export interface UserStats {
   totalUsers: number;
@@ -97,12 +101,30 @@ export class UsersService {
       );
     }
 
+    const derivedStudentId = (() => {
+      if (dto.studentId !== undefined) return dto.studentId || null;
+      const m = /^([0-9]+)@seu\.edu\.bd$/i.exec(dto.email.trim());
+      return m ? m[1] : null;
+    })();
+
+    if (derivedStudentId) {
+      const existingStudent = await this.prisma.user.findFirst({
+        where: { studentId: derivedStudentId },
+      });
+      if (existingStudent) {
+        throw new ConflictException(
+          `Student ID "${derivedStudentId}" is already in use`,
+        );
+      }
+    }
+
     const hashedPassword = await bcrypt.hash(dto.password, 12);
 
     const created = await this.prisma.user.create({
       data: {
         fullName: dto.fullName,
         email: dto.email,
+        studentId: derivedStudentId,
         password: hashedPassword,
         phone: dto.phone ?? null,
         profilePicture: dto.profilePicture ?? null,
@@ -139,6 +161,30 @@ export class UsersService {
     return UserResponseDto.fromEntity(created);
   }
 
+  private async loadInvitationSummaries(
+    userIds: bigint[],
+  ): Promise<Map<string, InvitationSummary>> {
+    const map = new Map<string, InvitationSummary>();
+    if (
+      userIds.length === 0 ||
+      !this.prisma.employeeInvitation ||
+      typeof this.prisma.employeeInvitation.findMany !== 'function'
+    ) {
+      return map;
+    }
+
+    const latestRows = await this.prisma.employeeInvitation.findMany({
+      where: { userId: { in: userIds } },
+      orderBy: { createdAt: 'desc' },
+      distinct: ['userId'],
+    });
+
+    for (const row of latestRows) {
+      map.set(row.userId.toString(), summarizeEmployeeInvitation(row));
+    }
+    return map;
+  }
+
   async findAll(query: QueryUsersDto): Promise<PaginatedUsersResponse> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 10;
@@ -150,6 +196,7 @@ export class UsersService {
       where.OR = [
         { fullName: { contains: query.search, mode: 'insensitive' } },
         { email: { contains: query.search, mode: 'insensitive' } },
+        { studentId: { contains: query.search, mode: 'insensitive' } },
       ];
     }
 
@@ -183,8 +230,18 @@ export class UsersService {
       this.prisma.user.count({ where: { status: UserStatus.SUSPENDED } }),
     ]);
 
+    const invitationMap = await this.loadInvitationSummaries(
+      users.map((u) => u.id),
+    );
+
     return {
-      data: users.map((user) => UserResponseDto.fromEntity(user)),
+      data: users.map((user) =>
+        UserResponseDto.fromEntity(
+          user,
+          undefined,
+          invitationMap.get(user.id.toString()) ?? summarizeEmployeeInvitation(null),
+        ),
+      ),
       meta: {
         total,
         page,
@@ -210,7 +267,12 @@ export class UsersService {
       throw new NotFoundException(`User with ID ${id} not found`);
     }
 
-    return UserResponseDto.fromEntity(user);
+    const invitationMap = await this.loadInvitationSummaries([user.id]);
+    return UserResponseDto.fromEntity(
+      user,
+      undefined,
+      invitationMap.get(user.id.toString()) ?? summarizeEmployeeInvitation(null),
+    );
   }
 
   async update(
@@ -282,6 +344,31 @@ export class UsersService {
       }
     }
 
+    const nextEmail = !existing.isProtected && dto.email !== undefined ? dto.email : existing.email;
+    const nextStudentId = (() => {
+      if (existing.isProtected) return undefined;
+      if (dto.studentId !== undefined) return dto.studentId || null;
+      if (dto.email !== undefined) {
+        const m = /^([0-9]+)@seu\.edu\.bd$/i.exec(nextEmail.trim());
+        return m ? m[1] : existing.studentId;
+      }
+      return undefined;
+    })();
+
+    if (nextStudentId && nextStudentId !== existing.studentId) {
+      const duplicateStudent = await this.prisma.user.findFirst({
+        where: {
+          id: { not: BigInt(id) },
+          studentId: nextStudentId,
+        },
+      });
+      if (duplicateStudent) {
+        throw new ConflictException(
+          `Student ID "${nextStudentId}" is already in use`,
+        );
+      }
+    }
+
     const hashedPassword =
       dto.password && !existing.isProtected
         ? await bcrypt.hash(dto.password, 12)
@@ -294,11 +381,14 @@ export class UsersService {
         ...(!existing.isProtected && dto.email !== undefined
           ? { email: dto.email }
           : {}),
+        ...(nextStudentId !== undefined ? { studentId: nextStudentId } : {}),
         ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
         ...(dto.profilePicture !== undefined
           ? { profilePicture: dto.profilePicture }
           : {}),
-        ...(hashedPassword !== undefined ? { password: hashedPassword } : {}),
+        ...(hashedPassword !== undefined
+          ? { password: hashedPassword, tokenVersion: { increment: 1 } }
+          : {}),
       },
       include: { role: true },
     });

@@ -8,6 +8,7 @@ import { AuthorizationModule } from './authorization/authorization.module';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { AuthModule } from './auth/auth.module';
+import { InvitationsModule } from './invitations/invitations.module';
 import { UsersModule } from './users/users.module';
 import { RolesModule } from './roles/roles.module';
 import { TeamsModule } from './teams/teams.module';
@@ -34,6 +35,7 @@ const resolvedEnvFile =
     AuditLogsModule,
     PermissionsModule,
     AuthModule,
+    InvitationsModule,
     UsersModule,
     RolesModule,
     TeamsModule,
